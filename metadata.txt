@@ -1,0 +1,17 @@
+[general]
+name=DGMDY Professional
+description=Guided preparation and technical validation of cadastral geometry modification diagrams (DGMDY) for Greek public land claims.
+version=0.11.38
+qgisMinimumVersion=3.44
+qgisMaximumVersion=3.44.99
+author=Νίκος Χρυσάφης
+email=dgmdyprofessional@gmail.com
+repository=https://github.com/hrisafis1972-dev/DGMDY-Professional-Public
+homepage=https://github.com/hrisafis1972-dev/DGMDY-Professional-Public#readme
+tracker=https://github.com/hrisafis1972-dev/DGMDY-Professional-Public/issues
+about=DGMDY Professional is a QGIS plugin designed to support the preparation of cadastral geometry modification diagrams for Greek public land claims. It provides guided cadastral parcel (KAEK) selection, forest map processing, spatial and technical checks, test DXF generation, independent DXF pre-validation, JSON/TXT reports, Template 1 and dynamic Template 2 generation from case data, deliverable preparation, ODT transmittal document generation and experimental DXF technical checks. Designed and developed by Nikos Chrysafis - Civil Engineer (TE), Geographer, MSc in GIS, Lesvos Forest Directorate. LibreOffice is recommended for opening and checking generated ODT documents. Experimental release. Independent initiative, not official software of YPEN or the Hellenic Cadastre. Source code controlled by the author, including RC20: GPL-3.0-or-later. See LICENSE and THIRD_PARTY_NOTICES.md.
+category=Vector
+tags=cadastre,forest,DXF,Greece
+icon=icons/icon.png
+experimental=True
+changelog=0.11.38: Bundled workspace resources, editable ODT with optional case fields, version-aware archiving and updated illustrated manual.
