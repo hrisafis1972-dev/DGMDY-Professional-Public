@@ -5,6 +5,7 @@ from xml.etree import ElementTree
 
 from qgis.PyQt.QtCore import QByteArray
 from qgis.PyQt.QtSvg import QSvgRenderer
+from .xml_input import validate_xml
 
 EMBLEM_NAME = 'Coat_of_Arms_of_Greece_(Ministries).svg'
 ODT_NAME = 'DIAVIVASTIKO.odt'
@@ -14,11 +15,18 @@ PATHS = {
     'odt': (Path('04_layouts') / ODT_NAME, PLUGIN/'templates'/ODT_NAME),
 }
 LABELS = {'emblem': 'εγκεκριμένο εθνόσημο SVG', 'odt': 'υπηρεσιακό πρότυπο ODT'}
+MAX_RESOURCE_BYTES = 16_000_000
+
+
 def validate_resource(kind, path):
-    if not 0 < path.stat().st_size <= 16_000_000:
+    if not 0 < path.stat().st_size <= MAX_RESOURCE_BYTES:
         raise ValueError('Μη αποδεκτό μέγεθος αρχείου.')
     if kind == 'emblem':
-        data = path.read_bytes()
+        with path.open('rb') as stream:
+            data = stream.read(MAX_RESOURCE_BYTES + 1)
+        if len(data) > MAX_RESOURCE_BYTES:
+            raise ValueError('Μη αποδεκτό μέγεθος αρχείου.')
+        validate_xml(data)
         root = ElementTree.fromstring(data)
         if root.tag != '{http://www.w3.org/2000/svg}svg' or any(
             (key.rsplit('}',1)[-1] == 'href' and not value.startswith('#'))

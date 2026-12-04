@@ -1,7 +1,7 @@
 [general]
 name=DGMDY Professional
 description=Guided preparation and technical validation of cadastral geometry modification diagrams (DGMDY) for Greek public land claims.
-version=0.11.38
+version=0.11.39
 qgisMinimumVersion=3.44
 qgisMaximumVersion=3.44.99
 author=Νίκος Χρυσάφης
@@ -14,4 +14,4 @@ category=Vector
 tags=cadastre,forest,DXF,Greece
 icon=icons/icon.png
 experimental=True
-changelog=0.11.38: Bundled workspace resources, editable ODT with optional case fields, version-aware archiving and updated illustrated manual.
+changelog=0.11.39 TEST: Verified bundled RC20 loading, XML input checks, fixed read-only SQLite queries and an unconditional DXF integrity check.

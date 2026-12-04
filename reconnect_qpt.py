@@ -2,12 +2,13 @@ from pathlib import Path
 
 from qgis.PyQt.QtXml import QDomDocument
 from qgis.core import QgsLayoutItemLabel, QgsLayoutItemMap, QgsPrintLayout, QgsReadWriteContext
+from .xml_input import read_xml
 
 
 def reconnect_qpt(path, project):
     """Import a portable copy against the exact layer IDs in an open snapshot."""
     document = QDomDocument()
-    parsed = document.setContent(Path(path).read_text(encoding="utf-8-sig"))
+    parsed = document.setContent(read_xml(Path(path)).decode("utf-8-sig"))
     if not (parsed[0] if isinstance(parsed, tuple) else parsed):
         raise ValueError("Το αρχείο QPT δεν είναι αναγνώσιμο.")
     root = document.documentElement()

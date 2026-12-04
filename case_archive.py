@@ -115,8 +115,11 @@ def _finalize_qgz(qgz, destination, central, archived_sources):
     patched=qgz.with_name('project.tmp')
     with zipfile.ZipFile(qgz) as source, zipfile.ZipFile(patched,'w',zipfile.ZIP_DEFLATED) as output:
         for info in source.infolist():
-            data=source.read(info)
             if info.filename.endswith('.qgs'):
+                from .xml_input import MAX_XML_BYTES, validate_xml
+                with source.open(info) as member:
+                    data=member.read(MAX_XML_BYTES+1)
+                validate_xml(data)
                 project=ET.fromstring(data)
                 properties=project.find('properties')
                 if properties is None:
@@ -159,6 +162,8 @@ def _finalize_qgz(qgz, destination, central, archived_sources):
                         if not internal:
                             dependencies.append({'kind':'layout_picture','name':item.get('id') or item.get('uuid','')})
                 data=ET.tostring(project,encoding='utf-8',xml_declaration=True)
+            else:
+                data=source.read(info)
             output.writestr(info,data)
     patched.replace(qgz)
     return dependencies

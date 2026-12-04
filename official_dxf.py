@@ -104,7 +104,9 @@ def apply_template(source,destination,template=TEMPLATE):
     raw=''.join(f'{k:>3}\r\n{v}\r\n' for k,v in p).encode('cp1253',errors='strict')
     # Check every serialized geometry and TEXT payload is unchanged, except style/identity.
     def payload(r):return [(k,v.strip()) for k,v in r if k not in (5,330,7)]
-    a,b=section(p,'ENTITIES'); assert [payload(r) for r in original]==[payload(r) for r in records(p,a,b) if val(r,67,'0')!='1']
+    a,b=section(p,'ENTITIES')
+    if [payload(r) for r in original] != [payload(r) for r in records(p,a,b) if val(r,67,'0')!='1']:
+        raise ValueError('DXF model entity payload mismatch')
     with destination.open('xb') as f:f.write(raw)
     differences=compare_template(destination,template)
     if differences:

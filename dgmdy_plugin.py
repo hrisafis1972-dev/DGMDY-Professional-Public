@@ -831,6 +831,7 @@ class DGMDYWizard(QDialog):
             os.chdir(str(root))
             from .unified_vertices import apply_qgis,verify_export
             from .technical_review import apply_initial_kyrosh, QgisReviewGeometry
+            from .rc20_loader import run_rc20
             initial={}
             variables=self._variable_file()
             if variables.is_file():
@@ -845,8 +846,7 @@ class DGMDYWizard(QDialog):
                 decision=''
             hook=partial(apply_initial_kyrosh,template=template,decision=decision,
                          kaeks=tuple(selected),geometry=QgisReviewGeometry)
-            scope={'__file__':str(script),'__name__':'__main__','DGMDY_OFFICIAL_DXF_HOOK':hook,'DGMDY_VERTEX_REGISTRY_HOOK':apply_qgis,'DGMDY_VERTEX_EXPORT_CHECK':verify_export}
-            exec(compile(script.read_text(encoding='utf8'),str(script),'exec'),scope,scope)
+            run_rc20(hook,apply_qgis,verify_export)
             self.run_completed=True  # ONLY indicates script returned; not verified outputs
             self.dxf_report=None
             self.latest_dxf=None
@@ -1786,8 +1786,8 @@ class DGMDYWizard(QDialog):
             for no,source in enumerate(templates[:1],1):
                 # In-memory sanitization: originals on disk remain untouched.
                 from xml.etree import ElementTree as ET
-                document=ET.parse(source)
-                qpt=document.getroot()
+                from .xml_input import read_xml
+                qpt=ET.fromstring(read_xml(source))
                 from .dynamic_a1 import bind_a1
                 bound=bind_a1(qpt,variables,kaeks,emblem=emblem)
                 report.append('Α1: ενημερώθηκαν '+str(len(bound))+' ρητά πεδία, αφαιρέθηκαν παλιές σημάνσεις και οδηγίες DXF.')

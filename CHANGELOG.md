@@ -4,6 +4,12 @@ DGMDY Professional — General Edition
 
 This changelog records changes documented in the supplied release notes. Dates refer to the documented test build, not a public release. The entries do not constitute certification or independent source-code verification.
 
+## [0.11.39] — Local experimental test candidate
+
+- Load the bundled RC20 through Python's module loader only after verifying the exact source bytes against the release SHA-256. Keep a fresh module and the three existing wizard hooks on each run.
+- Preserve the DXF payload comparison in optimized Python and use fixed read-only SQLite queries.
+- Prevalidate variable SVG, QPT and QGS XML before the existing readers process it.
+
 ## [0.11.38] — Distribution candidate
 
 - Include the final 33-page manual and bilingual README. Functional files are identical to the accepted FINAL_TEST_COMPLETE build.

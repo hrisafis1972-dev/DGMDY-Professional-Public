@@ -27,11 +27,28 @@ def _float(v):
     except (TypeError, ValueError):return None
 
 
+TABLE_QUERIES = {
+    'DGMDY_PARTS_CORRECTION': (
+        'PRAGMA table_info("DGMDY_PARTS_CORRECTION")',
+        'SELECT * FROM "DGMDY_PARTS_CORRECTION"',
+    ),
+    'KORYFES_YPOD2': (
+        'PRAGMA table_info("KORYFES_YPOD2")',
+        'SELECT * FROM "KORYFES_YPOD2"',
+    ),
+    'DGMDY_VERTICES_DD': (
+        'PRAGMA table_info("DGMDY_VERTICES_DD")',
+        'SELECT * FROM "DGMDY_VERTICES_DD"',
+    ),
+}
+
+
 def _rows(conn, table):
-    names=[x[1] for x in conn.execute('PRAGMA table_info("'+table+'")')]
+    schema_query, data_query = TABLE_QUERIES[table]
+    names=[x[1] for x in conn.execute(schema_query)]
     if not names:raise ValueError('Λείπει ο πίνακας '+table)
     conn.row_factory=sqlite3.Row
-    return [dict(x) for x in conn.execute('SELECT * FROM "'+table+'"')],set(names)
+    return [dict(x) for x in conn.execute(data_query)],set(names)
 
 
 def audit_gpkg(path, expected_kaek):
