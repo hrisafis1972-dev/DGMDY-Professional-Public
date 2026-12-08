@@ -27,7 +27,7 @@ from .kaek_import import selected_parcels
 SCRIPT_REL = Path('03_scripts') / 'DGM_SCRIPT_NX_QGIS344_COMPAT_TEST.py'
 ROOT_KEY = 'DGMDYGeniki32/portableRoot'
 MAX_SELECTED_KAEK = 20
-TEST_VERSION = '0.11.38 TEST'
+TEST_VERSION = '0.11.40'
 # Same forms as CLAIMED_FORMS in the protected RC20 engine.
 CLAIMED_FOREST_FORMS = frozenset(('ΔΔ','ΔΑ','ΧΧ','ΠΔ'))
 STEPS = [

@@ -4,6 +4,10 @@ DGMDY Professional — General Edition
 
 This changelog records changes documented in the supplied release notes. Dates refer to the documented test build, not a public release. The entries do not constitute certification or independent source-code verification.
 
+## [0.11.40] — Experimental distribution candidate
+
+- Add the reviewed Detect Secrets baseline for four verified false positives. Update version labels and the illustrated Greek manual. The case workflow and calculation engine are unchanged.
+
 ## [0.11.39] — Local experimental test candidate
 
 - Load the bundled RC20 through Python's module loader only after verifying the exact source bytes against the release SHA-256. Keep a fresh module and the three existing wizard hooks on each run.
