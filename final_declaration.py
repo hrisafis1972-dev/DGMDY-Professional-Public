@@ -31,6 +31,20 @@ BODY = """ΔΗΛΩΣΗ ΣΥΝΤΑΚΤΗ / ΕΞΟΥΣΙΟΔΟΤΗΜΕΝΟΥ ΧΡ�
 Ψηφιακή υπογραφή"""
 
 
+def draft_declaration_text(kaeks, values):
+    """Preserve every paragraph, with unverified assertions explicitly pending."""
+    paragraphs = BODY.split('\n\n')
+    paragraphs[0] += ' — ΠΡΟΣ ΕΠΙΒΕΒΑΙΩΣΗ'
+    for index in (1, 2, 3, 4, 5):
+        paragraphs[index] = 'Προς επιβεβαίωση: «' + paragraphs[index] + '»'
+    return '\n\n'.join(paragraphs).format(
+        kaek=', '.join(kaeks), receipt='[εκκρεμεί επιβεβαίωση ΚΑΗΥ / ημερομηνίας]',
+        author=values.get('author',''), capacity=values.get('capacity',''),
+        tee_line=('ΑΜ ΤΕΕ '+values['tee_number']+'\n') if values.get('tee_number') else '',
+        service=values.get('service',''), signature_date=values.get('date','')+' (προς επιβεβαίωση)'
+    ).removesuffix('Ψηφιακή υπογραφή') + 'Ψηφιακή υπογραφή: εκκρεμεί'
+
+
 def declaration_text(kaeks, kahy, ahy_number, ahy_date, author, capacity, tee, service, signature_date):
     values = {k: v.strip() for k, v in dict(kahy=kahy, ahy_number=ahy_number,
               ahy_date=ahy_date, author=author, capacity=capacity, tee=tee,

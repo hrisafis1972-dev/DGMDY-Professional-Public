@@ -72,9 +72,9 @@ def update_service_labels(root, values, model):
         if old.startswith('ΥΠΟΥΡΓΕΙΟ ΠΕΡΙΒΑΛΛΟΝΤΟΣ'):
             new=head+'\nΑΓΩΓΗ '+values.get('lawsuit','')+'\nΚΩΔΙΚΗ ΟΝΟΜΑΣΙΑ '+values.get('dossier','')
         elif old.startswith('ΠΡΟΣΑΡΤΑΤΑΙ ΣΤΟ ΜΕ ΑΡ.ΠΡΩΤ'):
-            new='ΠΡΟΣΧΕΔΙΟ — '+values['service']+'\nΑγωγή: '+values.get('lawsuit','')+'\nΑπόφαση κύρωσης: '+values['ratification']+'\nΘέση: '+values.get('location','')+' | '+values.get('tk','')+' | '+values.get('de','')+'\n'+values['seat']+' '+values.get('date','')+'\nΔεν έχει πιστοποιηθεί η ηλεκτρονική υποβολή.'
+            new=values['service']+'\nΑγωγή: '+values.get('lawsuit','')+'\nΑπόφαση κύρωσης: '+values['ratification']+'\nΘέση: '+values.get('location','')+' | '+values.get('tk','')+' | '+values.get('de','')+'\n'+values['seat']+' '+values.get('date','')+'\nΔεν έχει πιστοποιηθεί η ηλεκτρονική υποβολή.'
         elif old.startswith(('ΘΕΩΡΗΘΗΚΕ','ΕΛΕΓΧΘΗΚΕ')):
-            new=('Ο ΠΡΟΪΣΤΑΜΕΝΟΣ ΤΜΗΜΑΤΟΣ' if old.startswith('ΕΛΕΓΧΘΗΚΕ') else 'Ο ΔΙΕΥΘΥΝΤΗΣ')+'\n\n'+(values.get('supervisor','')+'\n'+values.get('supervisor_role','') if old.startswith('ΕΛΕΓΧΘΗΚΕ') else values.get('director','')+'\n'+values.get('director_role',''))+'\nΠΡΟΣΧΕΔΙΟ — ΕΚΚΡΕΜΕΙ' 
+            new=('Ο ΠΡΟΪΣΤΑΜΕΝΟΣ ΤΜΗΜΑΤΟΣ' if old.startswith('ΕΛΕΓΧΘΗΚΕ') else 'Ο ΔΙΕΥΘΥΝΤΗΣ')+'\n\n'+(values.get('supervisor','')+'\n'+values.get('supervisor_role','') if old.startswith('ΕΛΕΓΧΘΗΚΕ') else values.get('director','')+'\n'+values.get('director_role',''))+'\nΥπογραφή: εκκρεμεί' 
         elif model==1 and old.strip().startswith('Ο ΣΥΝΤΑΚΤΗΣ'):
             new='Ο/Η ΣΥΝΤΑΚΤΗΣ\n'+values['author']+'\n'+values['capacity']
         if new!=old:item.set('labelText',new)

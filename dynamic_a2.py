@@ -99,13 +99,14 @@ def _xml(case, *, emblem=None):
     statement=next(item for item in root.findall('LayoutItem')
                    if item.get('labelText','').startswith('ΔΗΛΩΣΗ ΣΥΝΤΑΚΤΗ'))
     statement.set('id','DGMDY_A2_DECLARATION')
-    statement.set('labelText',PRE_SUBMISSION)
+    from .final_declaration import draft_declaration_text
+    statement.set('labelText',draft_declaration_text(case['kaeks'],case['service_values']))
     from copy import deepcopy
     from .release_support import case_identifiers, compiler_lines, update_service_labels
     update_service_labels(root,case["service_values"],2)
     for prefix,x,y,width,height in (
         ('ΥΠΟΥΡΓΕΙΟ ΠΕΡΙΒΑΛΛΟΝΤΟΣ', 16,29,108,32),
-        ('ΠΡΟΣΧΕΔΙΟ — '+case['service_values']['service'], 400,10,137,43),
+        (case['service_values']['service'], 400,10,137,43),
     ):
         item=next(item for item in root.findall('LayoutItem') if item.get('labelText','').startswith(prefix))
         item.set('referencePoint','0')

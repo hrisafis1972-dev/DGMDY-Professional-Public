@@ -119,7 +119,7 @@ def label_exclusion_vertices(layer):
 def legend_html(counts,settings):
     # Explicitly distinguish the content of the real DXF from map overlay symbols.
     rows=['<b>ΕΠΙΠΕΔΑ DXF — ΠΙΝΑΚΑΣ Α</b>']
-    rows.append('<span style="color:#555">Κατάλογος αρχείου — όχι όλα τα επίπεδα απεικονίζονται</span>' if counts is not None else '<span style="color:#555">Προδιαγραφές — πραγματικό DXF μη ταυτοποιημένο</span>')
+    rows.append('<span style="color:#555">Προδιαγραφές επιπέδων — τεχνικός έλεγχος σε χωριστή αναφορά</span>' if counts is not None else '<span style="color:#555">Προδιαγραφές — πραγματικό DXF μη ταυτοποιημένο</span>')
     from .eco_registry import SPECIAL
     for num,n,desc,types,color,example in REGISTRY:
         if n in SPECIAL and (counts is None or n not in counts):continue
@@ -127,12 +127,7 @@ def legend_html(counts,settings):
         if n=='PST_KAEK':color=settings['blue']
         if n=='KORYFES':color=settings['red_text']
         mark=('– – ' if n in ('BOUND_UNIMPL','TOPO_PROP') else '━━ ' if 'CLOSED' in types or 'LWPOLYLINE' in types else '● ' if 'POINT' in types else '')+escape(example)
-        note=''
-        if counts is not None:
-            if n not in counts:note=' · χωρίς πληροφορία'
-            else:
-                missing=set(types)-set(counts[n]);note=' · λείπει '+entity_caption(sorted(missing)) if missing else ''
-        rows.append(f'<span style="color:{color}">{mark}</span> <b>{n}</b> — {escape(desc)} <span style="color:#555">{entity_caption(types)}'+(f' · TXT={escape(example)}' if example else '')+escape(note)+'</span>')
+        rows.append(f'<span style="color:{color}">{mark}</span> <b>{n}</b> — {escape(desc)} <span style="color:#555">{entity_caption(types)}'+(f' · TXT={escape(example)}' if example else '')+'</span>')
     if counts is not None and 'AUX_AREA_LABELS' in counts:
         rows.append('<b>AUX_AREA_LABELS</b> — Βοηθητική αρίθμηση τμημάτων (TEXT, εκτός Πίνακα Α)')
     rows.append(f'<span style="color:{settings["blue"]}">////</span> Εξεταζόμενα ΚΑΕΚ · μπλε διαγράμμιση')

@@ -27,7 +27,7 @@ from .kaek_import import selected_parcels
 SCRIPT_REL = Path('03_scripts') / 'DGM_SCRIPT_NX_QGIS344_COMPAT_TEST.py'
 ROOT_KEY = 'DGMDYGeniki32/portableRoot'
 MAX_SELECTED_KAEK = 20
-TEST_VERSION = '0.11.40'
+TEST_VERSION = '0.11.41 TEST'
 # Same forms as CLAIMED_FORMS in the protected RC20 engine.
 CLAIMED_FOREST_FORMS = frozenset(('ΔΔ','ΔΑ','ΧΧ','ΠΔ'))
 STEPS = [
@@ -254,6 +254,7 @@ class DGMDYWizard(QDialog):
         self.final_ack=QCheckBox('Έλεγξα χειροκίνητα το DXF, τους πίνακες, τους χάρτες και το διαβιβαστικό.')
         self.final_ack.stateChanged.connect(self._save_state)
         p.addWidget(self.final_ack)
+        b=QPushButton('Αποθήκευση και κλείσιμο προσχεδίου');b.clicked.connect(self.save_draft_and_close);p.addWidget(b)
 
     def _render_step(self):
         self.stack.setCurrentIndex(self.step)
@@ -299,12 +300,29 @@ class DGMDYWizard(QDialog):
                 self._restore_rc20_layers(project,filename)
                 active=self._active_rc20()
             code=str(recorded.get('dossier','')).strip()
-            if code and code.lower()!=active[3].lstrip('_').lower():raise ValueError('Η ενεργή έκδοση δεν συμφωνεί με τις μεταβλητές της υπόθεσης: '+code)
+            base_code=active[3].lstrip('_')
+            active_code=self._verify_resume_version(base_code,code,selected)
             self.case_dir=self._root()/'10_app_logs'/'cases'/self._case_name()
             self.step=5;self._render_step()
             self.setWindowTitle('ΔΓΜΔΥ Professional — Ανάκτηση υπόθεσης '+self._case_name())
+            self._message('Γεωμετρική πηγή RC20: '+base_code+' · Ενεργό DXF: '+active_code+' · Αντιστοιχία επαληθεύτηκε.')
             self._message('Επαναχρησιμοποίηση ενεργών πηγών RC20 χωρίς νέα γεωμετρική επεξεργασία. Ο έλεγχος DXF δεν μεταφέρεται αυτόματα.')
         except Exception as exc:self._message(str(exc))
+
+    def _verify_resume_version(self, base_code, recorded, kaeks):
+        # Distinguish the immutable RC20 source from a verified derivative DXF.
+        from .dgmdy_dxf_validator import _entities,_read_pairs,_single
+        base=self._case_dxf(base_code,base_only=True)
+        active=self._case_dxf(base_code)
+        if base is None or active is None:
+            raise ValueError('Δεν βρέθηκε μοναδικό βασικό και ενεργό DXF της υπόθεσης.')
+        if recorded and recorded.casefold()!=active.stem.casefold():
+            raise ValueError('Η ενεργή έκδοση DXF '+active.stem+' δεν συμφωνεί με τις μεταβλητές της υπόθεσης: '+recorded)
+        for path in (base,active) if base!=active else (base,):
+            actual={_single(e,1,'') for e in _entities(_read_pairs(path)) if e['type']=='TEXT' and _single(e,8)=='PST_KAEK'}
+            if actual!=set(kaeks):
+                raise ValueError('Τα ΚΑΕΚ του DXF '+path.stem+' δεν συμφωνούν με την υπόθεση.')
+        return active.stem
 
     def _restore_rc20_layers(self,project,filename):
         from .recover_layers import inspect_gpkg,same_source_table
@@ -312,7 +330,7 @@ class DGMDYWizard(QDialog):
         variables=self._variable_file()
         if variables.is_file():
             recorded=str(json.loads(variables.read_text(encoding='utf8')).get('dossier','')).strip()
-            if recorded and recorded.lower()!=code.lower():raise ValueError('Ο κωδικός του επιλεγμένου GeoPackage δεν συμφωνεί με τις μεταβλητές της υπόθεσης: '+recorded)
+            self._verify_resume_version(code,recorded,self._selected_kaek_geometry())
         layers=list(project.mapLayers().values());plans=[]
         for table in tables:
             name=table+'_'+code
@@ -376,6 +394,11 @@ class DGMDYWizard(QDialog):
             return
         self.step+=1;self._render_step()
 
+    def save_draft_and_close(self):
+        self.final_ack.setChecked(False)
+        self._save_state()
+        self.reject()
+
     def _root(self):return Path(self.root_edit.text().strip())
 
     def _case_name(self):
@@ -389,6 +412,9 @@ class DGMDYWizard(QDialog):
             if QMessageBox.question(self,'Ετοιμότητα','Να δημιουργηθούν οι απαραίτητοι φάκελοι και να αντιγραφούν μόνο τα βοηθητικά αρχεία που λείπουν;',QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
             added=provision(self._root(),Path(__file__).parent)
             self._message('Προστέθηκαν: '+str(added)+'\nΤα υφιστάμενα αρχεία δεν αντικαταστάθηκαν.')
+            data=self._root()/'02_data'
+            if not any(data.glob('WORK_KAEK*.gpkg')) and not (data/'Periferia_Voriou_Egaiou_20251125.shp').is_file():
+                self._message('Λείπει αρχείο ΚΑΕΚ: '+str(data/'WORK_KAEK*.gpkg')+' (ΕΓΣΑ87, πεδίο KAEK). Μπορείτε να το προσθέσετε στο Βήμα 02.')
             if self._check_root():self._message("Οι βασικοί φάκελοι και ο πυρήνας είναι διαθέσιμοι. Απαιτείται έλεγχος δεδομένων στο Βήμα 04.")
         except Exception as exc:self._message(str(exc))
 
@@ -475,7 +501,7 @@ class DGMDYWizard(QDialog):
             for f in required:
                 if not (root/f).is_dir():problems.append('Λείπει ο φάκελος '+f)
             if not (Path(__file__).parent/'engine'/SCRIPT_REL.name).is_file():problems.append('Λείπει ο ενσωματωμένος πυρήνας RC20.')
-            if not ((root/'02_data'/'33_2_dx_mk_new_g.shp').is_file() or (root/'02_data'/'DASIKOS_XARTIS.gpkg').is_file()):problems.append('Λείπει ο Δασικός Χάρτης.')
+            if not ((root/'02_data'/'33_2_dx_mk_new_g.shp').is_file() or (root/'02_data'/'DASIKOS_XARTIS.gpkg').is_file()):problems.append('Λείπει ο Δασικός Χάρτης: '+str(root/'02_data'/'DASIKOS_XARTIS.gpkg')+' (ΕΓΣΑ87, KATHGORDX και DKA/DKAMK).')
             if not os.access(str(root),os.W_OK):problems.append('Ο φάκελος δεν επιτρέπει εγγραφή.')
         if problems:
             self._message('\n'.join(problems));return False
@@ -1351,7 +1377,8 @@ class DGMDYWizard(QDialog):
         box=QVBoxLayout(dlg)
         note=QLabel('Επιλέξτε αιτία ανά τμήμα. Για μαζική εφαρμογή, επιλέξτε γραμμές και αιτία. Η εξαίρεση από κύρωση απαιτεί επιβεβαίωση.')
         note.setWordWrap(True);box.addWidget(note)
-        keys=sorted(candidates,key=lambda key:(key[0],int(key[1][2:])))
+        keys=sorted((key for key in candidates if candidates[key].area()!=0 or key in confirmable),key=lambda key:(key[0],int(key[1][2:])))
+        note.setText(note.text()+f' Κρυφές μηδενικές μη επιβεβαιώσιμες εγγραφές: {len(candidates)-len(keys)} (διατηρούνται στην τεκμηρίωση).')
         reasons=('', 'ΚΥΡΩΣΗ','ΑΝΑΡΤΗΣΗ','ΔΙΟΙΚΗΤΙΚΗ ΠΡΑΞΗ','ΠΡΟΒΛΗΜΑ ΠΗΓΗΣ')
         table=QTableWidget(len(keys),4)
         table.setHorizontalHeaderLabels(['ΚΑΕΚ','Τμήμα','Εμβαδόν (τ.μ.)','Αιτία'])
@@ -2082,7 +2109,7 @@ class DGMDYWizard(QDialog):
                 e=QLineEdit(str(old.get(k,'')));form.addRow(label,e);edits[k]=e
                 if k in ('inspection_full','directorate_full'):e.setReadOnly(True)
             label=QLabel('Τα ελλιπή πεδία μένουν κενά. Ελέγξτε και συμπληρώστε το επεξεργάσιμο ODT στο LibreOffice Writer πριν από χρήση.');label.setWordWrap(True);layout.addWidget(label)
-            actions=QHBoxLayout();save=QPushButton('Αποθήκευση πεδίων');produce=QPushButton('Παραγωγή τελικού ODT');cancel=QPushButton('Άκυρο')
+            actions=QHBoxLayout();save=QPushButton('Αποθήκευση πεδίων');produce=QPushButton('Παραγωγή ODT');cancel=QPushButton('Άκυρο')
             for button in (save,produce,cancel):actions.addWidget(button)
             layout.addLayout(actions)
             cancel.clicked.connect(dlg.reject)
@@ -2101,7 +2128,10 @@ class DGMDYWizard(QDialog):
             template=resolve_resource(self._root(),'odt')
             if source_hash!=digest(path):
                 raise ValueError('Το ενεργό DXF άλλαξε πριν από την παραγωγή.')
-            out=generate(template,path.parent/'DIAVIVASTIKO',values)
+            submitted=(case.get('state')=='submitted' and bool(values['KAHY']) and bool(values['AHY_DAY']) and bool(values['AHY_YEAR']))
+            if submitted:
+                submitted=QMessageBox.question(self,'Επιβεβαίωση υποβολής','Επιβεβαιώνετε από πραγματικό ΑΗΥ ότι η υπόθεση έχει υποβληθεί με τον συγκεκριμένο ΚΑΗΥ και ημερομηνία;',QMessageBox.Yes|QMessageBox.No)==QMessageBox.Yes
+            out=generate(template,path.parent/'DIAVIVASTIKO',values,submitted=submitted)
             if identity[1]:
                 QSettings().setValue(profile_key,json.dumps({k:extra[k] for k in PROFILE_KEYS},ensure_ascii=False))
             atomic_json(out.with_suffix('.json'),{'case':self._case_name(),'code':path.stem,'status':'GENERATED','source_dxf':str(path),'source_dxf_sha256':source_hash,'generated_at':datetime.now().isoformat()})
@@ -2388,7 +2418,19 @@ class DGMDYWizard(QDialog):
         if not records:lines.append('Δεν έχει δημιουργηθεί συγκεντρωτικός φάκελος. Πατήστε «Συγκέντρωση DXF, χαρτών, PDF και ODT υπόθεσης».')
         for p,data in records:
             lines.append('\n'+str(manifest_folder(p))+' — '+data.get('status','Άγνωστη κατάσταση'))
-            lines.extend('  '+n for n in data.get('files',{}))
+            files=list(data.get('files',{}))
+            for label,check in (
+                ('DXF',lambda n:n.lower().endswith('.dxf')),
+                ('PDF',lambda n:n.lower().endswith('.pdf')),
+                ('ODT',lambda n:n.lower().endswith('.odt')),
+                ('QPT',lambda n:n.lower().endswith('.qpt')),
+                ('GeoPackage',lambda n:n.lower().endswith('.gpkg')),
+                ('Πίνακες CSV',lambda n:n.lower().endswith('.csv')),
+                ('Αναφορές DXF',lambda n:'DXF_CHECK' in n.upper()),
+            ):
+                count=sum(check(n) for n in files)
+                lines.append(f'{label}: {count} καταχωρισμένα στο μητρώο (όχι πιστοποίηση)')
+            lines.extend('  '+n for n in files)
         lines.append('Προσχέδια προς έλεγχο — όχι πιστοποίηση υποβολής.')
         self.outputs_info.setPlainText('\n'.join(lines))
 

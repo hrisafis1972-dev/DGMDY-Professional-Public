@@ -49,6 +49,39 @@ def patch(p,old,new,count=1):
                 n.data=n.data[:a]+(new if not inserted else '')+n.data[b:];inserted=True
             pos=q
 
+DRAFT_NOTICES = (
+    '(ΠΡΟΣΧΕΔΙΟ — εκκρεμεί επιβεβαίωση υποβολής)',
+    'Η ηλεκτρονική υποβολή και ο ΚΑΗΥ εκκρεμούν προς επιβεβαίωση.',
+    'Προβλεπόμενα συνημμένα (εκκρεμεί επιβεβαίωση):',
+)
+
+def highlight_draft_notices(document):
+    """Style only the three exact draft notices; leave all variable spans intact."""
+    style_name = 'DGMDYDraftNotice'
+    style = document.createElement('style:style')
+    style.setAttribute('style:name', style_name)
+    style.setAttribute('style:family', 'text')
+    props = document.createElement('style:text-properties')
+    props.setAttribute('fo:color', '#C00000')
+    props.setAttribute('fo:font-weight', 'bold')
+    style.appendChild(props)
+    document.getElementsByTagName('office:automatic-styles')[0].appendChild(style)
+    for notice in DRAFT_NOTICES:
+        matches = [n for n in nodes(document) if notice in n.data]
+        if len(matches) != 1 or matches[0].data.count(notice) != 1:
+            raise ValueError('Ασυμφωνία σήμανσης προσχεδίου: '+notice)
+        n = matches[0]
+        before, after = n.data.split(notice, 1)
+        parent = n.parentNode
+        span = document.createElement('text:span')
+        span.setAttribute('text:style-name', style_name)
+        span.appendChild(document.createTextNode(notice))
+        parent.insertBefore(document.createTextNode(before), n)
+        parent.insertBefore(span, n)
+        parent.insertBefore(document.createTextNode(after), n)
+        parent.removeChild(n)
+
+
 def defaults_for(case, profile, old):
     d=dict(DEFAULTS)
     for k,src in [('inspection_full','inspection'),('directorate_full','service'),('department_full','department'),('body_service','service'),('author_acc','author'),('contact','author')]:d[k]=case.get(src,'')
@@ -141,7 +174,7 @@ def values_for(case, extra, stem, kaeks, dkamks, *, warnings=None):
 
 
 def generate(template, folder, v, submitted=False):
-    # Keep the optional argument for callers of the previous release.
+    # Preserve the approved template and adapt only identifiable text ranges.
     if not re.fullmatch(r'd[0-9]{6}(?:_n[0-9]{2}|_)v[0-9]{3}',v.get('CODE',''),re.I):
         raise ValueError('Μη έγκυρη ενεργή έκδοση DXF.')
     if any(not isinstance(x,str) or any(ord(c)<32 for c in x) or '[[' in x for x in v.values()):
@@ -150,6 +183,23 @@ def generate(template, folder, v, submitted=False):
     result=io.BytesIO()
     with ZipFile(io.BytesIO(data)) as source, ZipFile(result,'w') as destination:
         document=minidom.parseString(source.read('content.xml'))
+        for paragraph in document.getElementsByTagName('text:p'):
+            current=text(paragraph)
+            if '[[TOPONYM]]του' in current:
+                patch(paragraph,'[[TOPONYM]]του','[[TOPONYM]] του')
+                if not v.get('PROPOSAL_NUMBER') or not v.get('PROPOSAL_DATE'):
+                    patch(paragraph,' σε συσχέτιση και συνέχεια με την Πρόταση Αγωγής υπ αριθμ. [[PROPOSAL_NUMBER]]/[[PROPOSAL_DATE]]','')
+            if not submitted:
+                if current.startswith('ΘΕΜΑ:'):
+                    patch(paragraph,'κατόπιν ηλεκτρονικής υποβολής με ΚΑΗΥ \xa0[[KAHY]] /[[AHY_DAY]]-[[AHY_MONTH_TENS]][[AHY_MONTH_UNITS]]-[[AHY_YEAR]]','(ΠΡΟΣΧΕΔΙΟ — εκκρεμεί επιβεβαίωση υποβολής)')
+                if current.startswith('Σας διαβιβάζουμε'):
+                    patch(paragraph,' και υποβλήθηκε ηλεκτρονικά',' και προορίζεται για ηλεκτρονική υποβολή')
+                    patch(paragraph,'Η ηλεκτρονική υποβολή πραγματοποιήθηκε μέσω της ειδικής διαδικτυακής εφαρμογής του «Ελληνικού Κτηματολογίου» και έλαβε Κωδικό Αριθμό Ηλεκτρονικού Υποβαλλόμενου Διαγράμματος (ΚΑΗΥ): [[KAHY]] /[[AHY_DAY]]-[[AHY_MONTH_YEAR]].','Η ηλεκτρονική υποβολή και ο ΚΑΗΥ εκκρεμούν προς επιβεβαίωση.')
+                    patch(paragraph,'Το υποβληθέν διάγραμμα','Το υπό προετοιμασία διάγραμμα')
+                if current=='Συνημμένα:':
+                    patch(paragraph,'Συνημμένα:','Προβλεπόμενα συνημμένα (εκκρεμεί επιβεβαίωση):')
+        if not submitted:
+            highlight_draft_notices(document)
         for node in nodes(document):
             node.data=re.sub(r'\[\[([A-Z_]+)\]\]',lambda match:v[match[1]],node.data)
         xml=document.toxml(encoding='UTF-8')
