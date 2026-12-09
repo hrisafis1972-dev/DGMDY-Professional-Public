@@ -1,10 +1,10 @@
-> Δοκιμαστικό πακέτο 0.11.41: δείτε TEST_0.11.41.md. Η νέα έκδοση απαιτεί επαλήθευση σε Windows/QGIS 3.44.15 πριν από έγκριση.
+> Πειραματική έκδοση 0.11.41. Πραγματοποιήθηκαν λειτουργικές δοκιμές σε Windows/QGIS 3.44. Η επίσημη πιστοποίηση από το Ελληνικό Κτηματολόγιο εκκρεμεί.
 
 # DGMDY Professional
 
 Πειραματικό πρόσθετο QGIS για την προετοιμασία Διαγραμμάτων Γεωμετρικών Μεταβολών Δασικών Υπηρεσιών. Υποστηρίζει επιλογή ΚΑΕΚ, έλεγχο δασικής κατανομής, βασική και αριθμημένη παραγωγή DXF, δύο χαρτοσυνθέσεις, επεξεργάσιμο διαβιβαστικό ODT και αρχειοθέτηση υπόθεσης.
 
-Στο QGIS 3.44 ανοίξτε **Πρόσθετα → Διαχείριση και εγκατάσταση προσθέτων**. Για διάθεση από το επίσημο αποθετήριο ενεργοποιήστε την εμφάνιση πειραματικών προσθέτων. Για τοπική εγκατάσταση χρησιμοποιήστε την επιλογή **Εγκατάσταση από ZIP** με το DGMDY_Professional_0.11.41_TEST.zip. Η προηγούμενη έκδοση δοκιμάστηκε σε Windows/QGIS 3.44.15· η νέα εκκρεμεί.
+Στο QGIS 3.44 ανοίξτε **Πρόσθετα → Διαχείριση και εγκατάσταση προσθέτων**. Για διάθεση από το επίσημο αποθετήριο ενεργοποιήστε την εμφάνιση πειραματικών προσθέτων. Για τοπική εγκατάσταση χρησιμοποιήστε την επιλογή **Εγκατάσταση από ZIP** με το DGMDY_Professional_0.11.41_EXPERIMENTAL.zip.
 
 Χρησιμοποιήστε εγγράψιμο φάκελο και δεδομένα στα οποία έχετε εξουσιοδοτημένη πρόσβαση. Για ανάγνωση του διαβιβαστικού ODT χρειάζεται LibreOffice ή συμβατή εφαρμογή. Δείτε το [εικονογραφημένο εγχειρίδιο](docs/DGMDY_Manual_0.11.41_EL.pdf) και τον [συνοπτικό οδηγό](MANUAL_EL.md) και το [ιστορικό αλλαγών](CHANGELOG.md).
 
@@ -26,9 +26,9 @@ DGMDY Professional · [dgmdyprofessional@gmail.com](mailto:dgmdyprofessional@gma
 
 DGMDY Professional is a free experimental QGIS plugin for preparing cadastral geometry modification diagrams for Greek Forest Services. It produces Templates 1 and 2, versioned DXF, an editable ODT and a case archive. Provide your forest map and cadastral parcels; the wizard provisions the three bundled resources.
 
-In QGIS 3.44 use **Plugins → Manage and Install Plugins → Install from ZIP** and select **DGMDY_Professional_0.11.41_TEST.zip**. The illustrated manual records the acceptance ZIP as the reference for the tested code. Windows/QGIS 3.44.15 verification of this candidate is pending. Use LibreOffice Writer to edit the ODT. Internal checks do not certify official acceptance. Signing and submission are separate user actions.
+In QGIS 3.44 use **Plugins → Manage and Install Plugins → Install from ZIP** and select **DGMDY_Professional_0.11.41_EXPERIMENTAL.zip**. Functional testing was performed on Windows/QGIS 3.44. Use LibreOffice Writer to edit the ODT. Internal checks do not certify official acceptance. Signing and submission are separate user actions.
 
 Developed independently by Nikos Chrysafis. Source code is under [GPL-3.0-or-later](LICENSE), original documentation under [CC BY 4.0](LICENSE-DOCS.md), subject to [third-party notices](THIRD_PARTY_NOTICES.md). [Support](mailto:dgmdyprofessional@gmail.com) · [Issue tracker](https://github.com/hrisafis1972-dev/DGMDY-Professional-Public/issues)
 
 
-Η 0.11.41 διατηρεί τον λειτουργικό κώδικα της προηγούμενης έκδοσης. Το επικαιροποιημένο εικονογραφημένο εγχειρίδιο περιλαμβάνει τα ιστορικά τεκμήρια της δοκιμής αποδοχής.
+Η έκδοση 0.11.41 περιλαμβάνει στοχευμένες βελτιώσεις στην ανάκτηση υποθέσεων, στην υπεύθυνη δήλωση του Χάρτη 2, στο χαρτογραφικό υπόμνημα και στο διαβιβαστικό. Ο πυρήνας γεωμετρικής επεξεργασίας RC20 παραμένει αμετάβλητος.
