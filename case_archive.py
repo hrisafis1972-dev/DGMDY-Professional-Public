@@ -6,8 +6,11 @@ import os
 import hashlib, json, re, shutil, tempfile, sqlite3, unicodedata
 from datetime import datetime
 from contextlib import closing
-import xml.etree.ElementTree as ET
+from .xml_input import SubElement, tostring
 import zipfile
+import logging
+
+LOGGER = logging.getLogger(__name__)
 
 def _file_path(path):
     path=Path(path)
@@ -83,7 +86,9 @@ def case_manifests(root,case):
         try:
             data=json.loads(p.read_text(encoding='utf8'))
             if isinstance(data,dict) and data.get('case')==case:result.append((p,data))
-        except (OSError,ValueError):continue
+        except (OSError,ValueError):
+            LOGGER.warning("Unreadable or invalid archive manifest excluded from the recovery listing.")
+            continue
     return sorted(result,key=lambda x:(str(x[1].get('created','')),str(x[0])))
 
 def manifest_folder(path):
@@ -126,6 +131,7 @@ def existing_archive_group(root,case,community,group,kaeks):
                 if list(folder.glob('03_CHECKS/ARCHIVE_MANIFEST*.json')):
                     alternatives.append(folder.name)
             except ValueError:
+                LOGGER.warning("Archive group identity did not validate; excluded from recovery.")
                 continue
     return alternatives[0] if len(alternatives)==1 else canonical
 
@@ -227,12 +233,11 @@ MAX_ARCHIVE_XML_BYTES = 1024 * 1024 * 1024
 
 
 def _read_archive_project(source, info, selected_layout_names):
-    from .xml_input import MAX_XML_BYTES, validate_xml, validate_xml_stream
+    from .xml_input import MAX_XML_BYTES, parse_element, iter_elements
     if info.file_size <= MAX_XML_BYTES:
         with source.open(info) as member:
             data = member.read(MAX_XML_BYTES + 1)
-        validate_xml(data)
-        project = ET.fromstring(data)
+        project = parse_element(data)
         if selected_layout_names:
             layouts = project.find('Layouts')
             selected = set(selected_layout_names)
@@ -250,15 +255,13 @@ def _read_archive_project(source, info, selected_layout_names):
         return project
     if info.file_size > MAX_ARCHIVE_XML_BYTES or not selected_layout_names:
         raise ValueError('Το QGZ υπερβαίνει το όριο XML αρχειοθέτησης.')
-    # Validate the same immutable zip member before parsing it with ElementTree.
-    with source.open(info) as member:
-        validate_xml_stream(member, MAX_ARCHIVE_XML_BYTES)
+    # The guarded iterator validates the same immutable ZIP member.
     selected = set(selected_layout_names)
     found = set()
     stack = []
     skipped = None
     with source.open(info) as member:
-        for event, elem in ET.iterparse(member, events=('start', 'end')):
+        for event, elem in iter_elements(member, MAX_ARCHIVE_XML_BYTES):
             if event == 'start':
                 if (len(stack) == 2 and stack[-1].tag == 'Layouts'
                         and elem.tag == 'Layout'):
@@ -346,13 +349,13 @@ def _finalize_qgz(qgz, destination, central, archived_sources, selected_layout_n
                     _prune_unarchived_allocations(project, archived_sources)
                 properties=project.find('properties')
                 if properties is None:
-                    properties=ET.SubElement(project,'properties')
+                    properties=SubElement(project,'properties')
                 paths=properties.find('Paths')
                 if paths is None:
-                    paths=ET.SubElement(properties,'Paths')
+                    paths=SubElement(properties,'Paths')
                 absolute=paths.find('Absolute')
                 if absolute is None:
-                    absolute=ET.SubElement(paths,'Absolute',type='bool')
+                    absolute=SubElement(paths,'Absolute',type='bool')
                 absolute.text='false'
                 for layer in project.findall('./projectlayers/maplayer'):
                     datasource=layer.find('datasource')
@@ -384,7 +387,7 @@ def _finalize_qgz(qgz, destination, central, archived_sources, selected_layout_n
                         item.set('file',target)
                         if not internal:
                             dependencies.append({'kind':'layout_picture','name':item.get('id') or item.get('uuid','')})
-                data=ET.tostring(project,encoding='utf-8',xml_declaration=True)
+                data=tostring(project,encoding='utf-8',xml_declaration=True)
             else:
                 data=source.read(info)
             output.writestr(info,data)
@@ -448,7 +451,9 @@ def archive_case(root,case,code,sources,render,metadata=None,submitted=False,*,c
             for i in range(2,10000):
                 revision=final/(code+f'_REV_{i:03d}')
                 try:revision.mkdir(exist_ok=False)
-                except FileExistsError:continue
+                except FileExistsError:
+                    LOGGER.debug("Archive revision already exists; trying the next revision.")
+                    continue
                 final=revision;break
             else:raise ValueError('Εξαντλήθηκαν οι εκδόσεις ζεύγους DXF/PDF')
         def unique(dest):
@@ -477,13 +482,11 @@ def archive_case(root,case,code,sources,render,metadata=None,submitted=False,*,c
         archived_sources={Path(source).resolve():mapping[name].resolve()
                           for name,source in sources.items() if name.lower().endswith('.gpkg') and name in mapping}
         # Names from the generated QPTs match the temporarily canonicalized QGZ names.
-        from .xml_input import validate_xml_stream
+        from .xml_input import iter_elements
         selected_names=[]
         for no in available_layouts:
             with (stage/(code+'_YPOD_'+str(no)+'.qpt')).open('rb') as stream:
-                validate_xml_stream(stream, MAX_ARCHIVE_XML_BYTES)
-                stream.seek(0)
-                _,layout_root=next(ET.iterparse(stream,events=('start',)))
+                _,layout_root=next(iter_elements(stream, MAX_ARCHIVE_XML_BYTES, events=('start',)))
                 if layout_root.tag=='Layout' and layout_root.get('name'):
                     selected_names.append(layout_root.get('name'))
         dependencies=_finalize_qgz(stage/qgz_name,mapping[qgz_name],central,archived_sources,selected_names)

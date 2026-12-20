@@ -6,6 +6,7 @@ import os
 import math
 import re
 import traceback
+import logging
 from datetime import datetime
 from functools import partial
 
@@ -28,7 +29,8 @@ from . import wizard_guidance as guide
 SCRIPT_REL = Path('03_scripts') / 'DGM_SCRIPT_NX_QGIS344_COMPAT_TEST.py'
 ROOT_KEY = 'DGMDYGeniki32/portableRoot'
 MAX_SELECTED_KAEK = 20
-TEST_VERSION = '0.11.64'
+TEST_VERSION = '0.11.65'
+LOGGER = logging.getLogger(__name__)
 # Same forms as CLAIMED_FORMS in the protected RC20 engine.
 CLAIMED_FOREST_FORMS = frozenset(('ΔΔ','ΔΑ','ΧΧ','ΠΔ'))
 STEPS = [
@@ -72,7 +74,8 @@ class DGMDYPlugin:
 
     def unload(self):
         try:self.iface.projectRead.disconnect(self._restore_legends)
-        except (TypeError,RuntimeError):pass
+        except (TypeError,RuntimeError):
+            LOGGER.debug("Project-read signal was already disconnected or unavailable.")
         if self.a2_action:
             self.iface.removePluginMenu('ΔΓΜΔΥ Professional (Γενική)', self.a2_action)
         if self.action:
@@ -537,7 +540,7 @@ class DGMDYWizard(QDialog):
         from .official_dxf import workspace_template
         from .service_resources import resolve_resource
         from zipfile import BadZipFile
-        from xml.etree.ElementTree import ParseError
+        from .xml_input import ParseError
         dlg=QDialog(self)
         dlg.setWindowTitle('Αρχική παραμετροποίηση DGMDY_PORTABLE')
         form=QVBoxLayout(dlg)
@@ -590,7 +593,7 @@ class DGMDYWizard(QDialog):
             self._message('Επιλέξτε πρώτα τον φάκελο DGMDY_PORTABLE.')
             return
         from zipfile import BadZipFile
-        from xml.etree.ElementTree import ParseError
+        from .xml_input import ParseError
         errors=(OSError,ValueError,BadZipFile,ParseError,KeyError)
         for kind,filters in (('emblem','SVG (*.svg)'),('odt','ODT (*.odt)')):
             try:
@@ -811,7 +814,7 @@ class DGMDYWizard(QDialog):
             self.iface.mapCanvas().zoomToSelected(work)
             self.iface.mapCanvas().refresh()
         except Exception:
-            pass
+            LOGGER.warning("Map zoom or refresh failed; selection validation still runs.")
         self.check_selection()
         self._message(f'Επιλέχθηκαν {len(ids)} ΚΑΕΚ από το επίπεδο {work.name()}.')
         self._save_state()
@@ -1041,7 +1044,9 @@ class DGMDYWizard(QDialog):
             for n in range(1,1000):
                 folder=base/f'test{n:03d}'
                 try:folder.mkdir(parents=True,exist_ok=False);break
-                except FileExistsError:continue
+                except FileExistsError:
+                    LOGGER.debug("Numbered output folder already exists; trying the next version.")
+                    continue
             else:raise ValueError('Εξαντλήθηκαν οι εκδόσεις δοκιμής.')
             dest=folder/source.name
             report=apply_template(source,dest,template=template)
@@ -1174,7 +1179,8 @@ class DGMDYWizard(QDialog):
                         value=str(method()).strip('{}').lower()
                         if value in assignments or value==obsolete_uuid:
                             return value
-                    except Exception:pass
+                    except Exception:
+                        LOGGER.debug("Optional layout UUID accessor failed; trying the next accessor.")
             return ''
 
         tables=[obj for obj in layout.multiFrames()
@@ -1461,7 +1467,8 @@ class DGMDYWizard(QDialog):
             if not data.get('lawsuit'):
                 from .release_support import rc20_lawsuit
                 data['lawsuit']=rc20_lawsuit(project.layoutManager().layouts(),group)
-        except ValueError:pass
+        except ValueError:
+            LOGGER.debug("No valid active RC20 binding; opening the case details independently.")
         dlg=QDialog(self)
         dlg.setWindowTitle('Στοιχεία υπόθεσης — μόνο καταχώριση / έλεγχος')
         dlg.resize(720,800)
@@ -1639,7 +1646,7 @@ class DGMDYWizard(QDialog):
                     base=self._case_dxf(group.lstrip('_'),base_only=True)
                     if base is not None:self.make_technical_review(kyrosh_only=True,production=True,automatic=True)
                 except ValueError:
-                    pass
+                    LOGGER.warning("Automatic KYROSH review could not run; a new technical review is required.")
 
     def _review_exclusions(self, candidates, confirmable):
         from qgis.PyQt.QtWidgets import QTableWidget,QTableWidgetItem,QDialogButtonBox
@@ -1917,7 +1924,8 @@ class DGMDYWizard(QDialog):
             for k in ('scale_a1','scale_a2'):
                 val=int(raw.get(k,0))
                 if 0<=val<=1000000 and val%500==0:settings[k]=val
-        except Exception:pass
+        except Exception:
+            LOGGER.warning("Invalid or unavailable saved style settings; retaining valid values and defaults.")
         return settings
 
     def edit_eco_style(self):
@@ -2135,14 +2143,13 @@ class DGMDYWizard(QDialog):
 
             for no,source in enumerate(templates[:1],1):
                 # In-memory sanitization: originals on disk remain untouched.
-                from xml.etree import ElementTree as ET
-                from .xml_input import read_xml
-                qpt=ET.fromstring(read_xml(source))
+                from .xml_input import read_element, tostring
+                qpt=read_element(source)
                 from .dynamic_a1 import bind_a1
                 bound=bind_a1(qpt,variables,kaeks,emblem=emblem)
                 report.append('Α1: ενημερώθηκαν '+str(len(bound))+' ρητά πεδία, αφαιρέθηκαν παλιές σημάνσεις και οδηγίες DXF.')
                 dom=QDomDocument()
-                ok=dom.setContent(ET.tostring(qpt,encoding='unicode'))
+                ok=dom.setContent(tostring(qpt,encoding='unicode'))
                 if isinstance(ok,tuple):ok=ok[0]
                 if not ok:raise ValueError('Αδύνατη η ανάγνωση του QPT: '+source.name)
                 layout=QgsPrintLayout(project)
@@ -2255,7 +2262,9 @@ class DGMDYWizard(QDialog):
             saved=False
             if project_path and project_path.stem.startswith(self._case_name()+'_') and (self._root()/'01_project'/'wizard_projects').resolve() in project_path.parents:
                 try:saved=bool(project.write())
-                except Exception:pass
+                except Exception:
+                    LOGGER.warning("Automatic project save failed; manual saving is required.")
+                    saved=False
             self._message(('Ετοιμάστηκαν οι ολοκληρωμένες χαρτοσυνθέσεις προς έλεγχο και υπογραφές. ' if prepared else 'Ετοιμάστηκαν τα προσχέδια. ')+('Το έργο αποθηκεύτηκε.' if saved else 'Αποθηκεύστε το έργο QGIS χειροκίνητα.')+' Απαιτείται συνολικός οπτικός έλεγχος.')
         except Exception as exc:
             error=traceback.format_exc()
@@ -2263,7 +2272,8 @@ class DGMDYWizard(QDialog):
                 project.removeMapLayer(layer_id)
             for draft in reversed(added_layouts):
                 try:project.layoutManager().removeLayout(draft)
-                except Exception:pass
+                except Exception:
+                    LOGGER.warning("Layout rollback was incomplete; inspect the project before retrying.")
             self._log_case_error('LAYOUT_ERROR',error)
             detail=str(exc) if isinstance(exc,ValueError) else 'Ελέγξτε την τεχνική καταγραφή της υπόθεσης.'
             self.layout_status.setPlainText('Η δημιουργία χαρτοσύνθεσης απέτυχε. '+detail)
@@ -2594,7 +2604,9 @@ class DGMDYWizard(QDialog):
             for n in range(1,1000):
                 folder=base/f'review{n:03d}'
                 try:folder.mkdir(parents=True,exist_ok=False);break
-                except FileExistsError:continue
+                except FileExistsError:
+                    LOGGER.debug("Numbered output folder already exists; trying the next version.")
+                    continue
             else:raise ValueError('Εξαντλήθηκαν οι εκδόσεις ελέγχου.')
             dest=folder/path.name
             report={'source':str(path),'status':'REVIEW_ONLY','vertex_comparison':vertex_review(rows[CLAIMS],path),'coordinate_warnings':coordinate_audit(rows),'vertex_audit':audit}

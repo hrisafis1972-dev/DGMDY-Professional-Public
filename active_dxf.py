@@ -1,10 +1,13 @@
 """Case-scoped identity for post-RC20 production versions."""
 import json
+import logging
 import re
 from pathlib import Path
 
 from .case_archive import digest
 from .release_support import atomic_json
+
+LOGGER = logging.getLogger(__name__)
 
 
 def resolve(root, case, base):
@@ -41,6 +44,7 @@ def reserve(root, base):
         try:
             folder.mkdir()
         except FileExistsError:
+            LOGGER.debug("DXF version reservation already exists; trying the next version.")
             continue
         (folder / (code + '_RUN.txt')).write_text('DRAFT — KYROSH', encoding='utf-8')
         submission = folder / '01_FINAL_SUBMISSION'

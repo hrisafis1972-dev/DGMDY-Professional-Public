@@ -1,3 +1,9 @@
+## 0.11.65 - 2026-12-20
+
+- Central bounded XML parsing and validated streams; targeted line-level justifications only.
+- Replace silent exception handlers with explicit diagnostics or fail-closed errors; no tolerance changes.
+- Local Bandit and Detect Secrets checks completed; five targeted XML exceptions remain. Windows QGIS 3.44.15 functional test completed and test DXF accepted by the Hellenic Cadastre. Official QGIS repository security review pending.
+
 ## 0.11.64 - 2026-12-20
 
 - Use fixed SQL queries for supported KAEK fields.

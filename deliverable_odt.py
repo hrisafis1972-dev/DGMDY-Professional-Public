@@ -1,12 +1,15 @@
 """Exact-source ODT letter; no rebuilding of paragraphs, tables or images."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED
-from xml.dom import minidom
+from .xml_input import MAX_XML_BYTES, parse_dom
 import re, io
+import logging
 
 from hashlib import sha256
 from datetime import datetime
 import copy
+
+LOGGER = logging.getLogger(__name__)
 
 TEMPLATE_SHA256 = '6e2a7fdd62a528cfdabfdef7010c68ffef073d9355c05b4a8bb2def95cd3127a'
 EXTRA = {
@@ -303,7 +306,9 @@ def generate(template, folder, v, submitted=False, *, evidence=None, prepared=Fa
         submission_notice += '. Η ηλεκτρονική υποβολή δεν έχει επιβεβαιωθεί.'
     notices = (DRAFT_NOTICES[0], submission_notice, DRAFT_NOTICES[2])
     with ZipFile(io.BytesIO(data)) as source, ZipFile(result,'w') as destination:
-        document=minidom.parseString(source.read('content.xml'))
+        with source.open('content.xml') as member:
+            content_xml = member.read(MAX_XML_BYTES + 1)
+        document=parse_dom(content_xml)
         _prepare_letter_content(document,v,submitted or prepared,original=prepared)
         for paragraph in document.getElementsByTagName('text:p'):
             current=text(paragraph)
@@ -340,5 +345,6 @@ def generate(template, folder, v, submitted=False, *, evidence=None, prepared=Fa
                 stream.write(result.getvalue())
             return dest
         except FileExistsError:
+            LOGGER.debug("ODT version already exists; trying the next version.")
             continue
     raise ValueError('Εξαντλήθηκαν οι εκδόσεις διαβιβαστικού.')

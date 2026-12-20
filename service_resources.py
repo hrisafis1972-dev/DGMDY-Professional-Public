@@ -1,11 +1,10 @@
 """Local, offline copies of approved Forest Service resources."""
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from xml.etree import ElementTree
 
 from qgis.PyQt.QtCore import QByteArray
 from qgis.PyQt.QtSvg import QSvgRenderer
-from .xml_input import validate_xml
+from .xml_input import parse_element
 
 EMBLEM_NAME = 'Coat_of_Arms_of_Greece_(Ministries).svg'
 ODT_NAME = 'DIAVIVASTIKO.odt'
@@ -26,8 +25,7 @@ def validate_resource(kind, path):
             data = stream.read(MAX_RESOURCE_BYTES + 1)
         if len(data) > MAX_RESOURCE_BYTES:
             raise ValueError('Μη αποδεκτό μέγεθος αρχείου.')
-        validate_xml(data)
-        root = ElementTree.fromstring(data)
+        root = parse_element(data)
         if root.tag != '{http://www.w3.org/2000/svg}svg' or any(
             (key.rsplit('}',1)[-1] == 'href' and not value.startswith('#'))
             for node in root.iter() for key,value in node.attrib.items()

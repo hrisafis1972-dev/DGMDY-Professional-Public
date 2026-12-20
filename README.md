@@ -1,21 +1,12 @@
-> Έκδοση 0.11.64 — πειραματική έκδοση. Η αποδοχή συγκεκριμένου DXF δεν αποτελεί πιστοποίηση του προσθέτου.
+> Έκδοση 0.11.65 — πειραματική έκδοση συντήρησης ασφαλείας. Ο τοπικός έλεγχος ασφαλείας και η λειτουργική δοκιμή σε QGIS 3.44.15 για Windows ολοκληρώθηκαν. Εκκρεμεί ο επίσημος έλεγχος ασφαλείας και η έγκριση του αποθετηρίου QGIS. Η αποδοχή ενός δοκιμαστικού DXF δεν αποτελεί πιστοποίηση της εφαρμογής.
 
 # DGMDY Professional
 
-## Λήψη έκδοσης 0.11.64
-
-- [ZIP εγκατάστασης — έκδοση 0.11.64](DGMDY_Professional_0.11.64_PUBLIC.zip)
-- [Τελικό εγχειρίδιο χρήσης (23 σελίδες, PDF)](docs/DGMDY_Manual_0.11.63_EL_User_Guide.pdf)
-
-Ο πηγαίος κώδικας του ZIP αντιστοιχεί στον κλάδο main. Το ενημερωμένο εγχειρίδιο 0.11.63 ισχύει και για την 0.11.64, καθώς δεν άλλαξε η ροή εργασίας. Η έκδοση 0.11.64 εκκρεμεί για έγκριση στο επίσημο αποθετήριο QGIS.
-
-**SHA-256 ZIP:** `534d3c19bf4d90f2df768224f6e020c2f755ef31430916addda4e5c53da4d6e6`
-
 Πειραματικό πρόσθετο QGIS για την προετοιμασία Διαγραμμάτων Γεωμετρικών Μεταβολών Δασικών Υπηρεσιών. Υποστηρίζει επιλογή ΚΑΕΚ, έλεγχο δασικής κατανομής, βασική και αριθμημένη παραγωγή DXF, δύο χαρτοσυνθέσεις, επεξεργάσιμο διαβιβαστικό ODT και αρχειοθέτηση υπόθεσης.
 
-Στο QGIS 3.44 ανοίξτε **Πρόσθετα → Διαχείριση και εγκατάσταση προσθέτων**. Για διάθεση από το επίσημο αποθετήριο ενεργοποιήστε την εμφάνιση πειραματικών προσθέτων. Για τοπική εγκατάσταση χρησιμοποιήστε την επιλογή **Εγκατάσταση από ZIP** με το DGMDY_Professional_0.11.64_PUBLIC.zip. Η εφαρμογή προετοιμάζει PDF, DXF και ODT με ΚΑΗΥ προς υπηρεσιακή διεκπεραίωση, χωρίς σύνδεση με την τελική ηλεκτρονική υποβολή.
+Στο QGIS 3.44 ανοίξτε **Πρόσθετα → Διαχείριση και εγκατάσταση προσθέτων**. Για διάθεση από το επίσημο αποθετήριο ενεργοποιήστε την εμφάνιση πειραματικών προσθέτων. Για τοπική εγκατάσταση χρησιμοποιήστε την επιλογή **Εγκατάσταση από ZIP** με το DGMDY_Professional_0.11.65_PUBLIC.zip. Η εφαρμογή προετοιμάζει PDF, DXF και ODT με ΚΑΗΥ προς υπηρεσιακή διεκπεραίωση, χωρίς σύνδεση με την τελική ηλεκτρονική υποβολή.
 
-Χρησιμοποιήστε εγγράψιμο φάκελο και δεδομένα στα οποία έχετε εξουσιοδοτημένη πρόσβαση. Για ανάγνωση του διαβιβαστικού ODT χρειάζεται LibreOffice ή συμβατή εφαρμογή. Δείτε το [εικονογραφημένο εγχειρίδιο 0.11.63](docs/DGMDY_Manual_0.11.63_EL_User_Guide.pdf) και τον [συνοπτικό οδηγό](MANUAL_EL.md) και το [ιστορικό αλλαγών](CHANGELOG.md).
+Χρησιμοποιήστε εγγράψιμο φάκελο και δεδομένα στα οποία έχετε εξουσιοδοτημένη πρόσβαση. Για ανάγνωση του διαβιβαστικού ODT χρειάζεται LibreOffice ή συμβατή εφαρμογή. Δείτε το [εικονογραφημένο εγχειρίδιο 0.11.63](docs/DGMDY_Manual_0.11.63_EL.pdf) και τον [συνοπτικό οδηγό](MANUAL_EL.md) και το [ιστορικό αλλαγών](CHANGELOG.md).
 
 Το επίσημο DXF Πίνακα Α δεν διανέμεται. Πριν από την πρώτη εκτέλεση RC20, κατεβάστε το από το Ελληνικό Κτηματολόγιο και επιλέξτε το στο Βήμα 05. Το πρωτότυπο ελέγχεται με SHA-256 και διατηρείται αυτούσιο τοπικά.
 
@@ -39,7 +30,7 @@ DGMDY Professional · [dgmdyprofessional@gmail.com](mailto:dgmdyprofessional@gma
 
 DGMDY Professional is a free experimental QGIS plugin for preparing cadastral geometry modification diagrams for Greek Forest Services. It produces Templates 1 and 2, versioned DXF, an editable ODT and a case archive. Provide your forest map and cadastral parcels; the wizard provisions bundled original resources. Import the original Table A DXF locally in Step 05 before execution.
 
-In QGIS 3.44 use **Plugins → Manage and Install Plugins → Install from ZIP** and select **DGMDY_Professional_0.11.64_PUBLIC.zip**. See the [illustrated Greek manual 0.11.63](docs/DGMDY_Manual_0.11.63_EL_User_Guide.pdf) and MANUAL_EL.md for the current workflow. The plugin prepares PDFs, DXF and ODT with a KAHY identifier for subsequent administrative handling, without requiring final portal submission or AHY. Use LibreOffice Writer to edit the ODT. Internal checks do not certify official acceptance. Signing and submission are separate user actions.
+In QGIS 3.44 use **Plugins → Manage and Install Plugins → Install from ZIP** and select **DGMDY_Professional_0.11.65_PUBLIC.zip**. See the [illustrated Greek manual 0.11.63](docs/DGMDY_Manual_0.11.63_EL.pdf) and MANUAL_EL.md for the current workflow. The plugin prepares PDFs, DXF and ODT with a KAHY identifier for subsequent administrative handling, without requiring final portal submission or AHY. Use LibreOffice Writer to edit the ODT. Internal checks do not certify official acceptance. Signing and submission are separate user actions.
 
 Developed independently by Nikos Chrysafis. Source code is under [GPL-3.0-or-later](LICENSE), original documentation under [CC BY 4.0](LICENSE-DOCS.md), subject to [third-party notices](THIRD_PARTY_NOTICES.md). [Support](mailto:dgmdyprofessional@gmail.com) · [Issue tracker](https://github.com/hrisafis1972-dev/DGMDY-Professional-Public/issues)
 

@@ -14,16 +14,19 @@ import re
 import uuid
 from collections import OrderedDict
 from pathlib import Path
-from xml.sax.saxutils import escape
+from html import escape as _html_escape
 
 from qgis.core import (QgsProject, QgsPrintLayout, QgsLayoutItemLabel,
                        QgsLayoutPoint, QgsLayoutSize, QgsReadWriteContext,
                        QgsUnitTypes, QgsLayoutItemMap, QgsRectangle)
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (QDialog, QFormLayout, QLineEdit, QDialogButtonBox, QMessageBox, QComboBox)
-import xml.etree.ElementTree as ET
 from qgis.PyQt.QtXml import QDomDocument
 from qgis.utils import iface
+
+
+def escape(value):
+    return _html_escape(value, quote=False)
 
 HERE = Path(__file__).resolve().parent
 DATA_DIR = HERE / 'data'
@@ -185,7 +188,17 @@ def change_a2_qpt_safely(case, *, emblem=EMBLEM):
     """Αλλάζει μόνον αναγνωρισμένα items και επιλεγμένες μεταβλητές.
     Αν το αρχικό πρότυπο αλλάξει και δεν ταιριάζει, ΣΤΑΜΑΤΑ αντί να διαγράψει.
     """
-    root=ET.parse(QPT).getroot()
+    if __package__:
+        from ..xml_input import read_element, tostring
+    else:
+        # Documented standalone QGIS console invocation: fixed bundled helper.
+        spec = importlib.util.spec_from_file_location('dgmdy_xml_input', HERE.parent / 'xml_input.py')
+        if spec is None or spec.loader is None:
+            raise ImportError('DGMDY XML validator unavailable')
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        read_element, tostring = helper.read_element, helper.tostring
+    root=read_element(QPT)
     # Στο template υπάρχει διακριτή δέσμη 3 κύκλων/3 πολυγραμμών.
     items=list(root.findall('LayoutItem'))
     shapes=[e for e in items if e.get('type')=='65643']
@@ -242,7 +255,7 @@ def change_a2_qpt_safely(case, *, emblem=EMBLEM):
     if len(emblems)!=1 or not emblem.is_file():raise ValueError('Δεν βρέθηκε με ασφάλεια το εθνόσημο')
     emblems[0].set('file',str(emblem.resolve()))
     # Ασφαλής απομάκρυνση μη συνδεδεμένων κενών παλιών πλαισίων (όχι δήλωση/εικόνα).
-    return ET.tostring(root,encoding='unicode'), {'removed_symbols':6,'removed_labels':9,'removed_old_table_labels':9}
+    return tostring(root,encoding='unicode'), {'removed_symbols':6,'removed_labels':9,'removed_old_table_labels':9}
 
 
 def validate_part_mapping(parts_list):

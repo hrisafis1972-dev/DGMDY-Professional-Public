@@ -178,6 +178,7 @@ import re
 import csv
 import math
 import traceback
+import logging
 
 from qgis.core import (
     QgsProject,
@@ -203,6 +204,8 @@ from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit
 from qgis.PyQt.QtXml import QDomDocument
 from qgis.utils import iface
+
+_RC20_SECURITY_LOG = logging.getLogger("DGMDY.RC20")
 
 
 # ============================================================
@@ -666,7 +669,7 @@ def _value(feat, field_name, default=""):
             if v not in (None, ""):
                 return str(v).strip()
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Attribute read unavailable; default used')
     return default
 
 
@@ -732,7 +735,7 @@ def _unload_layers_pointing_to_path(path: Path):
             if pnorm in src:
                 PROJECT.removeMapLayer(lyr.id())
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Layer detach failed; file writer must still validate its result')
 
 
 # ============================================================
@@ -758,7 +761,7 @@ def _polygon_geometries_from_geometry(geom):
         ):
             return [geom]
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Geometry type probe failed; trying collection conversion')
 
     try:
         g2 = QgsGeometry(geom)
@@ -766,14 +769,14 @@ def _polygon_geometries_from_geometry(geom):
         if ok and (not g2.isEmpty()):
             return [g2]
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Geometry collection conversion failed; trying component extraction')
 
     out = []
     try:
         for sub in geom.asGeometryCollection():
             out.extend(_polygon_geometries_from_geometry(sub))
     except Exception:
-        pass
+        raise RuntimeError('RC20: Polygon component extraction failed; partial geometry rejected') from None
 
     return out
 
@@ -809,7 +812,7 @@ def _outer_rings_from_geometry(geom):
                     if len(pts) >= 3:
                         rings.append(pts)
         except Exception:
-            continue
+            raise RuntimeError('RC20: Polygon boundary extraction failed; partial rings rejected') from None
 
     return rings
 def _ring_points_from_geometry(geom):
@@ -823,14 +826,14 @@ def _label_point_from_geometry(geom):
         if p and not p.isEmpty():
             return QgsPointXY(p.asPoint())
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Interior label point unavailable; trying centroid')
 
     try:
         c = geom.centroid()
         if c and not c.isEmpty():
             return QgsPointXY(c.asPoint())
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Centroid label point unavailable; trying boundary vertex')
 
     pts = _ring_points_from_geometry(geom)
     return pts[0] if pts else None
@@ -951,14 +954,14 @@ def _claimed_candidates_contact(a, b):
         if ga.intersects(gb):
             return True
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Claim contact probe failed; trying distance check')
     try:
         return (
             float(ga.distance(gb))
             <= ISOLATED_CLAIM_TOUCH_TOLERANCE_M
         )
     except Exception:
-        return False
+        raise RuntimeError("RC20: claim contact and distance checks could not complete") from None
 
 
 def _claimed_shared_boundary_length(a, b):
@@ -1240,7 +1243,7 @@ def build_claimed_parts_for_work_layer(dasikos, work_selected_layer):
                 try:
                     nf[name] = f[name]
                 except Exception:
-                    pass
+                    raise RuntimeError('RC20: Required source attribute copy failed; incomplete feature rejected') from None
 
         if DASIKOS_CAT_FIELD in out.fields().names():
             nf[DASIKOS_CAT_FIELD] = cat
@@ -1408,7 +1411,7 @@ def _rc4_attach_near_parent_boundary(claim_geom, parent_geom, kaek_ref, part_id)
                 squared_distance = float(result[0])
                 boundary_point = QgsPointXY(result[1])
             except Exception:
-                continue
+                raise RuntimeError('RC20: Boundary distance computation failed; partial nearest point rejected') from None
             if squared_distance < 0.0:
                 continue
             distance = math.sqrt(squared_distance)
@@ -1910,7 +1913,7 @@ def build_koryfes_ypod2(kaek_vertices, part_vertices):
             if "ORD" in feat.fields().names() and feat["ORD"] not in (None, ""):
                 return int(feat["ORD"])
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Vertex order unavailable; trying explicit vertex label')
         try:
             return digits(feat["TXT"])
         except Exception:
@@ -2249,7 +2252,7 @@ def clean_tables_dir_for_current_run(tables_dir: Path):
             try:
                 p.unlink()
             except Exception:
-                pass
+                raise RuntimeError('RC20: Stale coordinate table could not be removed; export stopped') from None
 
 
 def _log_layer_count(layer, name):
@@ -2319,7 +2322,7 @@ def _project_layer_by_exact_name(name):
             if lyr.name() == name:
                 return lyr
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Layer lookup failed; remaining layer search continues')
     return None
 
 
@@ -2369,7 +2372,7 @@ def _clear_layer_features(target):
             if ok:
                 return True
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Provider clear failed; trying editing session')
 
         # Fallback με editing session
         try:
@@ -2385,7 +2388,7 @@ def _clear_layer_features(target):
             try:
                 target.rollBack()
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Layer clear rollback failed; caller receives failure')
             return False
 
     except Exception as e:
@@ -2412,7 +2415,7 @@ def _append_source_features_to_target(target, source):
                 if g and not g.isEmpty():
                     nf.setGeometry(QgsGeometry(g))
             except Exception:
-                pass
+                raise RuntimeError('RC20: Source geometry copy failed; incomplete feature rejected') from None
 
             attrs = []
             for name in target_names:
@@ -2448,7 +2451,7 @@ def _append_source_features_to_target(target, source):
                 try:
                     target.rollBack()
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.warning('RC20: Feature append rollback failed; caller receives failure')
                 ok = False
 
         target.updateExtents()
@@ -2532,7 +2535,7 @@ def _target_layers_in_project(target_names):
             if lyr.name() in target_set:
                 out.append(lyr)
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Layer enumeration failed for a source')
     return out
 
 
@@ -2554,11 +2557,11 @@ def collect_layout_table_bindings(target_names):
         try:
             objects.extend(list(layout.items()))
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Layout item enumeration failed')
         try:
             objects.extend(list(layout.multiFrames()))
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Layout multiframe enumeration failed')
 
         for obj in objects:
             vl = None
@@ -2570,7 +2573,7 @@ def collect_layout_table_bindings(target_names):
                             vl = cand
                             break
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.debug('RC20: Optional layout layer accessor failed; trying alternate accessor')
             if vl is None:
                 continue
             try:
@@ -2578,7 +2581,7 @@ def collect_layout_table_bindings(target_names):
                 if nm in target_set:
                     bindings.append((obj, nm, layout.name()))
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Layout table binding discovery failed for an item')
 
     if bindings:
         log(f"LAYOUT TABLE BINDINGS FOUND: {len(bindings)}")
@@ -2593,10 +2596,10 @@ def _set_layout_table_layer(obj, new_layer):
                 try:
                     obj.refresh()
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.warning('RC20: Table refresh failed after binding')
                 return True
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Optional table refresh failed after successful binding')
     return False
 
 
@@ -2615,7 +2618,7 @@ def reconnect_layout_tables_to_gpkg(bindings, new_layers_by_name):
         for layout in PROJECT.layoutManager().layouts():
             layout.refresh()
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Layout refresh failed after table reconnection')
     log(f"LAYOUT TABLE RECONNECT OK: {ok}/{len(bindings)}")
 
 
@@ -2670,7 +2673,7 @@ def _find_style_source_for_base(base_name: str, skip_project_name: str = None):
             if nm.startswith(base_name + "_"):
                 return lyr
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Style source lookup failed for a layer; trying remaining layers')
     return None
 
 
@@ -2682,21 +2685,21 @@ def _copy_style_and_labels(src_layer, dst_layer):
         if hasattr(src_layer, "renderer") and src_layer.renderer() is not None:
             dst_layer.setRenderer(src_layer.renderer().clone())
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Renderer copy failed')
     try:
         if hasattr(src_layer, "labeling") and src_layer.labeling() is not None:
             dst_layer.setLabeling(src_layer.labeling().clone())
             dst_layer.setLabelsEnabled(src_layer.labelsEnabled())
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Label styling copy failed')
     try:
         dst_layer.setOpacity(src_layer.opacity())
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Layer opacity copy failed')
     try:
         dst_layer.triggerRepaint()
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Layer repaint failed after styling')
 
 
 # ============================================================
@@ -2935,7 +2938,7 @@ def _apply_template_map_styles_to_case_layers(template_layout, new_layers_by_bas
                 try:
                     dst.triggerRepaint()
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.warning('RC20: Template styled layer repaint failed')
 
     return applied
 
@@ -2961,7 +2964,7 @@ def replace_project_layers_with_gpkg(gpkg_path: Path, layer_names, layout_bindin
             try:
                 PROJECT.removeMapLayer(lyr.id())
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Old project layer removal failed')
 
     new_by_base = {}
     new_by_project_name = {}
@@ -3001,7 +3004,7 @@ def _layout_by_name(name: str):
             if l.name() == name:
                 return l
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Layout lookup failed')
     return None
 
 
@@ -3114,10 +3117,10 @@ def _set_table_layer_if_possible(obj, new_layer):
                 try:
                     obj.refresh()
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.warning('RC20: Table refresh failed after layer assignment')
                 return True
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Optional table refresh failed after layer assignment')
     return False
 
 
@@ -3129,7 +3132,7 @@ def _get_table_layer_if_possible(obj):
                 if cand is not None:
                     return cand
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Optional table layer accessor failed; trying alternate accessor')
     return None
 
 
@@ -3138,11 +3141,11 @@ def _iter_layout_table_objects(layout):
     try:
         objects.extend(list(layout.multiFrames()))
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Layout multiframe listing failed')
     try:
         objects.extend(list(layout.items()))
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Layout item listing failed')
     return objects
 
 
@@ -3167,9 +3170,9 @@ def _table_frame_y(obj):
                 try:
                     ys.append(float(fr.pos().y()))
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.debug('RC20: Frame position accessor failed; using available positions')
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Table frame position enumeration failed')
     return min(ys) if ys else 1.0e12
 
 
@@ -3196,7 +3199,7 @@ def _set_table_frames_visible(obj, visible=True):
                     done = True
                     break
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.debug('RC20: Frame visibility accessor failed; trying alternate accessor')
         if done:
             changed += 1
     return changed
@@ -3234,12 +3237,12 @@ def _configure_coord_table_columns(obj):
             if hasattr(col, "attribute"):
                 attr = str(col.attribute() or "").strip().strip('\"').strip("'")
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Optional table column attribute accessor failed')
         try:
             if hasattr(col, "heading"):
                 heading = str(col.heading() or "").strip()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Optional table column heading accessor failed')
         key = attr.upper() if attr else heading.upper()
         # Μερικά QPT μπορεί να έχουν expression τύπου "Y".
         key = key.strip().strip('\"').strip("'")
@@ -3249,7 +3252,7 @@ def _configure_coord_table_columns(obj):
             if hasattr(col, "setHeading"):
                 col.setHeading(wanted[key])
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Coordinate table heading update failed')
         kept.append(col)
         seen.add(key)
 
@@ -3535,7 +3538,7 @@ def _parse_case_date(value):
         try:
             return datetime.strptime(s, fmt)
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Case date format did not match; trying next format')
     return None
 
 
@@ -3604,7 +3607,7 @@ def _item_text(item):
                 if v is not None:
                     return str(v)
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.debug('RC20: Optional item text accessor failed; trying alternate accessor')
     return ""
 
 
@@ -3616,10 +3619,10 @@ def _set_item_text(item, text):
                 try:
                     item.refresh()
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.warning('RC20: Item refresh failed after text change')
                 return True
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Optional item refresh failed after text change')
     return False
 
 
@@ -3925,7 +3928,7 @@ def _remove_template_annotations(layout):
                 elif "ellipse" in str(st).lower():
                     should_remove = True
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Shape classification failed; uncertain annotation not removed by this probe')
 
         # QGIS 3.x: τα βέλη του Layout είναι συνήθως QgsLayoutItemPolyline
         # με Arrow symbol layer. Αφαιρούμε ΜΟΝΟ αν το symbol layer δηλώνει Arrow.
@@ -3940,7 +3943,7 @@ def _remove_template_annotations(layout):
                             should_remove = True
                             break
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Arrow classification failed; uncertain annotation not removed by this probe')
 
         if should_remove:
             try:
@@ -3960,7 +3963,7 @@ def _remove_template_annotations(layout):
                 dnm = str(item.displayName() or "") if hasattr(item, "displayName") else ""
                 log(f"FIX59 GRAPHIC CANDIDATE KEPT: {layout.name()} | class={cls_name} | id={iid} | name={dnm}")
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.debug('RC20: Optional annotation identification diagnostic unavailable')
 
     return removed
 
@@ -3984,7 +3987,7 @@ def _layout_map_lock_layers(layout, new_layers_by_base, base_names):
             if QgsWkbTypes.geometryType(lyr.wkbType()) == QgsWkbTypes.NullGeometry:
                 continue
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Layer geometry classification unavailable during layout setup')
         case_layers.append((base, lyr))
 
     # Βάση: τα layers που ήταν πραγματικά ορατά στο canvas πριν ξεκινήσει η παραγωγή.
@@ -4001,18 +4004,18 @@ def _layout_map_lock_layers(layout, new_layers_by_base, base_names):
                 if hasattr(m, meth):
                     getattr(m, meth)(arg)
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Map property update failed')
         try:
             if hasattr(m, "setLayerStyleOverrides"):
                 m.setLayerStyleOverrides({})
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Map style override reset failed')
 
         old_layers = []
         try:
             old_layers = list(m.layers()) if hasattr(m, "layers") else []
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Previous map layer listing failed')
 
         source_layers = list(canvas_layers) if canvas_layers else old_layers
         new_layers = []
@@ -4029,7 +4032,7 @@ def _layout_map_lock_layers(layout, new_layers_by_base, base_names):
                     new_layers.append(lyr)
                     seen_ids.add(lyr.id())
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Template map layer lookup failed')
 
         # Προσθέτουμε τα παραγόμενα γεωμετρικά layers της νέας υπόθεσης.
         if LAYOUT_ADD_CASE_GEOMETRY_LAYERS:
@@ -4039,7 +4042,7 @@ def _layout_map_lock_layers(layout, new_layers_by_base, base_names):
                         new_layers.append(lyr)
                         seen_ids.add(lyr.id())
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.warning('RC20: Case layer lookup failed')
 
         if not new_layers:
             continue
@@ -4065,7 +4068,7 @@ def _layout_map_lock_layers(layout, new_layers_by_base, base_names):
                 if hasattr(m, "setMapRotation"):
                     m.setMapRotation(float(CANVAS_ROTATION_SNAPSHOT))
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Map rotation restoration failed')
 
         # Μετά τη σωστή ενημέρωση, κλειδώνουμε το layout στην υπόθεση.
         try:
@@ -4074,18 +4077,18 @@ def _layout_map_lock_layers(layout, new_layers_by_base, base_names):
             if hasattr(m, "storeCurrentLayerSet"):
                 m.storeCurrentLayerSet()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Map layer-set lock failed')
         try:
             if hasattr(m, "setKeepLayerStyles"):
                 m.setKeepLayerStyles(True)
             if hasattr(m, "storeCurrentLayerStyles"):
                 m.storeCurrentLayerStyles()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Map style lock failed')
         try:
             m.refresh()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Map refresh failed')
 
         locked += 1
         log(
@@ -4158,7 +4161,7 @@ def create_or_update_case_layouts(base_name: str, new_layers_by_base, base_names
         try:
             case_layout.refresh()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Case layout refresh failed')
         log(
             f"LAYOUT CASE READY: {case_layout.name()} | tables {table_ok}/{table_checked} | "
             f"a2_coord_tables={a2_coord_tables} | labels_disabled={labels_disabled} | "
@@ -4214,7 +4217,7 @@ def write_layer_to_kml(layer, kml_path: Path):
         try:
             kml_path.unlink()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Existing KML removal failed; writer must still validate its result')
 
     opts = QgsVectorFileWriter.SaveVectorOptions()
     opts.driverName = "KML"
@@ -4297,7 +4300,7 @@ def _remove_shapefile_sidecars(shp_path: Path):
             if p.exists():
                 p.unlink()
         except Exception:
-            pass
+            _RC20_SECURITY_LOG.warning('RC20: Shapefile sidecar removal failed; writer must still validate its result')
 
 
 def write_layer_to_shp(layer, shp_dir: Path, layer_name: str):
@@ -4310,7 +4313,7 @@ def write_layer_to_shp(layer, shp_dir: Path, layer_name: str):
             log(f"SHP SKIP no geometry: {layer_name}")
             return None
     except Exception:
-        pass
+        _RC20_SECURITY_LOG.warning('RC20: Auxiliary shapefile geometry type probe failed')
 
     shp_dir.mkdir(parents=True, exist_ok=True)
     shp_path = shp_dir / f"{_safe_file_stem(layer_name)}.shp"
@@ -4348,7 +4351,7 @@ def clean_shp_dir(shp_dir: Path):
             try:
                 p.unlink()
             except Exception:
-                pass
+                _RC20_SECURITY_LOG.warning('RC20: Old auxiliary shapefile removal failed')
 
 
 # ============================================================
@@ -4868,7 +4871,7 @@ def _dxf_make_valid_polygon(geom):
         try:
             out = out.makeValid()
         except Exception:
-            pass
+            raise RuntimeError('RC20: DXF polygon repair failed; unverified geometry rejected') from None
     return out if out and not out.isEmpty() else None
 
 
@@ -4974,7 +4977,7 @@ def _dxf_split_polygon_holes_vertex_fallback(poly_geom):
                     try:
                         result.extend(_dxf_polygon_parts(piece.intersection(band)))
                     except Exception:
-                        pass
+                        raise RuntimeError('RC20: DXF hole partition intersection failed; partial result rejected') from None
     return result
 
 
@@ -5766,7 +5769,7 @@ def _dxf_repair_serialized_rings(rings):
                         if not final_pg.isGeosValid():
                             continue
                     except Exception:
-                        continue
+                        raise RuntimeError('RC20: DXF repaired geometry validation failed; partial result rejected') from None
                     for ring in _outer_rings_from_geometry(final_pg):
                         clean = _dxf_remove_consecutive_only(
                             [QgsPointXY(p) for p in ring],
@@ -5844,7 +5847,7 @@ def _write_dgm_partition_to_dxf(fp, dgm_layer, pst_layer):
                 try:
                     kaek_ref = str(feature["KAEK_REF"])
                 except Exception:
-                    pass
+                    _RC20_SECURITY_LOG.debug('RC20: Reference identifier unavailable for hole rejection message')
                 raise Exception(
                     "RC2: το τελικό γεωτεμάχιο περιέχει εσωτερική οπή "
                     f"(KAEK_REF={kaek_ref}). Απαιτείται πραγματικό όριο "
@@ -6210,7 +6213,7 @@ def export_dxf_manual(dxf_path, parts_layer, work_one_layer, forest_final_layer,
         try:
             dxf_path.unlink()
         except Exception:
-            pass
+            raise RuntimeError('RC20: Existing DXF output could not be removed; export stopped') from None
 
     _dxf_reset_handles()
 
@@ -6598,7 +6601,7 @@ try:
                 try:
                     stale.unlink()
                 except Exception:
-                    pass
+                    raise RuntimeError('RC20: Stale DXF output could not be removed; export stopped') from None
         try:
             export_dxf_manual(
                 dxf_path=partial_dxf_path,
@@ -6621,7 +6624,7 @@ try:
                     try:
                         failed.unlink()
                     except Exception:
-                        pass
+                        _RC20_SECURITY_LOG.warning('RC20: Failed DXF cleanup incomplete; original failure is re-raised')
             raise
         log("DXF OK: " + str(dxf_path))
 

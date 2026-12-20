@@ -3,7 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 import re
 import uuid
-import xml.etree.ElementTree as ET
+from .xml_input import parse_element, read_element, tostring
 from datetime import datetime
 from qgis.core import (QgsGeometry,QgsPointXY,QgsVariantUtils,QgsPrintLayout,QgsReadWriteContext,
     QgsLayoutItemMap,QgsLayoutItemLegend,QgsLayoutItemLabel,QgsLayoutPoint,QgsLayoutSize,QgsRectangle,
@@ -95,7 +95,7 @@ PRE_SUBMISSION = ('ΠΡΟΣΧΕΔΙΟ ΠΡΟΫΠΟΒΟΛΗΣ — ΓΙΑ ΤΕΧΝ
 def _xml(case, *, emblem=None):
     # Refactor the verified reference-template routine to accept the current KAEK.
     xml,_=render.change_a2_qpt_safely(case,emblem=render.EMBLEM if emblem is None else emblem)
-    root=ET.fromstring(xml)
+    root=parse_element(xml.encode('utf-8'))
     statement=next(item for item in root.findall('LayoutItem')
                    if item.get('labelText','').startswith('ΔΗΛΩΣΗ ΣΥΝΤΑΚΤΗ'))
     statement.set('id','DGMDY_A2_DECLARATION')
@@ -152,7 +152,7 @@ def _xml(case, *, emblem=None):
     frame.set('id','DGMDY_A2_FRAME')
     from .map_scale import normalize_template_extent
     normalize_template_extent(root)
-    doc=QDomDocument('A2-live');ok=doc.setContent(ET.tostring(root,encoding='unicode'))
+    doc=QDomDocument('A2-live');ok=doc.setContent(tostring(root,encoding='unicode'))
     if isinstance(ok,tuple):ok=ok[0]
     if not ok:raise ValueError('Μη έγκυρο XML Α2')
     return doc
@@ -390,7 +390,7 @@ def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,al
         vertex_map=_source(layers,'DGMDY_VERTEX_MAP',group)
         active=[vertex_map]+[ly for ly in active if ly is not vertex_map and not ly.name().startswith(('KORYFES_','DGMDY_VERTICES_DD','DGMDY_VERTEX_REGISTRY'))]
     from .map_scale import restore_template_map_size
-    template_map=next(e for e in ET.parse(render.QPT).getroot().findall('LayoutItem') if e.get('type')=='65639')
+    template_map=next(e for e in read_element(render.QPT).findall('LayoutItem') if e.get('type')=='65639')
     map_width,map_height=map(float,template_map.get('size').split(',')[:2])
     map_x,map_y=map(float,template_map.get('position').split(',')[:2])
     main=maps[0];restore_template_map_size(main,map_width,map_height,map_x,map_y);main.setCrs(QgsCoordinateReferenceSystem('EPSG:2100'))

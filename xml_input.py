@@ -1,5 +1,11 @@
 """Validate external QGIS XML before handing the same bytes to a reader."""
 from xml.parsers import expat
+from xml.etree import ElementTree as _ET  # nosec B405 - guarded parsing only, see functions below
+from xml.dom import minidom as _DOM  # nosec B408 - guarded parsing only
+
+ParseError = _ET.ParseError
+SubElement = _ET.SubElement
+tostring = _ET.tostring
 
 
 MAX_XML_BYTES = 128 * 1024 * 1024
@@ -60,3 +66,30 @@ def read_xml(path):
         data = stream.read(MAX_XML_BYTES + 1)
     validate_xml(data)
     return data
+
+
+def parse_element(data):
+    """Parse only bounded XML accepted by the independent Expat gate."""
+    validate_xml(data)
+    return _ET.fromstring(data)  # nosec B314 - same validated immutable input
+
+
+def read_element(path):
+    """Read and validate the same byte sequence, never reopen the file."""
+    with path.open('rb') as stream:
+        data = stream.read(MAX_XML_BYTES + 1)
+    return parse_element(data)
+
+
+def parse_dom(data):
+    """Preserve ODT namespace/prefix/span semantics after validation."""
+    validate_xml(data)
+    return _DOM.parseString(data)  # nosec B318 - same validated immutable input
+
+
+def iter_elements(stream, max_bytes, events=('start', 'end')):
+    """Validate a bounded read-only stream before incrementally parsing it."""
+    stream.seek(0)
+    validate_xml_stream(stream, max_bytes)
+    stream.seek(0)
+    return _ET.iterparse(stream, events=events)  # nosec B314 - same bounded validated stream
