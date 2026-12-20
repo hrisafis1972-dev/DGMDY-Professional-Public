@@ -15,7 +15,10 @@ def inspect_gpkg(path,root,expected):
         names={r[0] for r in conn.execute('SELECT table_name FROM gpkg_contents')}
         missing=set(REQUIRED)-names
         if missing:raise ValueError('Λείπουν πίνακες της υπόθεσης: '+', '.join(sorted(missing)))
-        rows=[str(r[0]).strip() for r in conn.execute('SELECT "KAEK" FROM "WORK_SELECTED"')]
+        selected_fields={r[1] for r in conn.execute('PRAGMA table_info("WORK_SELECTED")')}
+        identity=next((x for x in ('KAEK','kaek','ΚΑΕΚ') if x in selected_fields),None)
+        if identity is None:raise ValueError('Λείπει πεδίο ΚΑΕΚ από το WORK_SELECTED.')
+        rows=[str(r[0]).strip() for r in conn.execute(f'SELECT "{identity}" FROM "WORK_SELECTED"')]
         if set(rows)!=set(expected) or len(rows)!=len(set(expected)):raise ValueError('Τα ΚΑΕΚ του GeoPackage δεν συμφωνούν με την ενεργή επιλογή.')
         fields={r[1].upper() for r in conn.execute('PRAGMA table_info("KORYFES_DIEKDIKOUMENON")')}
         if 'REG_ID' in fields and not {'DGMDY_VERTEX_REGISTRY','DGMDY_VERTEX_MAP'}<=names:raise ValueError('Λείπει το ενιαίο μητρώο κορυφών.')

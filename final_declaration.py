@@ -31,18 +31,67 @@ BODY = """ΔΗΛΩΣΗ ΣΥΝΤΑΚΤΗ / ΕΞΟΥΣΙΟΔΟΤΗΜΕΝΟΥ ΧΡ�
 Ψηφιακή υπογραφή"""
 
 
-def draft_declaration_text(kaeks, values):
-    """Preserve every paragraph, with unverified assertions explicitly pending."""
-    paragraphs = BODY.split('\n\n')
-    paragraphs[0] += ' — ΠΡΟΣ ΕΠΙΒΕΒΑΙΩΣΗ'
-    for index in (1, 2, 3, 4, 5):
-        paragraphs[index] = 'Προς επιβεβαίωση: «' + paragraphs[index] + '»'
-    return '\n\n'.join(paragraphs).format(
-        kaek=', '.join(kaeks), receipt='[εκκρεμεί επιβεβαίωση ΚΑΗΥ / ημερομηνίας]',
-        author=values.get('author',''), capacity=values.get('capacity',''),
-        tee_line=('ΑΜ ΤΕΕ '+values['tee_number']+'\n') if values.get('tee_number') else '',
-        service=values.get('service',''), signature_date=values.get('date','')+' (προς επιβεβαίωση)'
-    ).removesuffix('Ψηφιακή υπογραφή') + 'Ψηφιακή υπογραφή: εκκρεμεί'
+DRAFT_DECLARATION_NOTICE = ('ΠΡΟΣΧΕΔΙΟ — ΟΧΙ ΓΙΑ ΥΠΟΒΟΛΗ · Η ΔΗΛΩΣΗ ΔΕΝ ΕΧΕΙ ΕΠΙΒΕΒΑΙΩΘΕΙ')
+
+
+def draft_declaration_text(kaeks, values, *, include_notice=True):
+    """Render a non-affirmative draft; final BODY is reserved for verified workflow."""
+    kahy = str(values.get('submit_code') or '').strip()
+    known = bool(re.fullmatch(r'[1-9][0-9]*', kahy))
+    date = str(values.get('submission_date') or '').strip()
+    if known and date:
+        try:
+            date = datetime.strptime(date.replace('/', '-'), '%d-%m-%Y').strftime('%d-%m-%Y')
+        except ValueError:
+            date = ''
+    else:
+        date = ''
+    receipt = (kahy + ('/' + date if date else '')) if known else '—'
+    # A recorded KAHY, even with a date, is not evidence of submission.
+    # Do NOT render the affirmative final BODY in a draft.
+    draft = (
+        "ΔΗΛΩΣΗ ΣΥΝΤΑΚΤΗ / ΕΞΟΥΣΙΟΔΟΤΗΜΕΝΟΥ ΧΡΗΣΤΗ ΔΑΣΙΚΗΣ ΥΠΗΡΕΣΙΑΣ\n\n"
+        "Το παρόν προσχέδιο αφορά την αιτούμενη γεωμετρική μεταβολή των γεωτεμαχίων "
+        "με ΚΑΕΚ " + ', '.join(kaeks) + ". Σύστημα συντεταγμένων: ΕΓΣΑ ’87.\n\n"
+        "Καταχωρισμένος ΚΑΗΥ / ημερομηνία (μη επαληθευμένα στοιχεία): " + receipt + ".\n\n"
+        "Η ηλεκτρονική υποβολή, η ταύτιση DXF και υπογεγραμμένου PDF και "
+        "η τεχνική δυνατότητα εφαρμογής της μεταβολής δεν βεβαιώνονται με το παρόν. "
+        "Απαιτούνται τα πραγματικά τεκμήρια της ίδιας έκδοσης πριν από την τελική δήλωση.\n\n"
+        "Η τελική δήλωση δεν υποκαθιστά την κρίση για την κυριότητα ή λοιπά ζητήματα ουσιαστικού δικαίου.\n\n"
+        "Ο/Η Συντάκτης / Εξουσιοδοτημένος Χρήστης\n"
+        "Ονοματεπώνυμο: " + values.get('author','') + "\n"
+        "Ιδιότητα: " + values.get('capacity','') + "\n"
+        + (('ΑΜ ΤΕΕ '+values['tee_number']+'\n') if values.get('tee_number') else '')
+        + "Υπηρεσία: " + values.get('service','') + "\n"
+        "Ημερομηνία: —\nΘέση ψηφιακής υπογραφής μετά την επιβεβαίωση"
+    )
+    # Layout A2 displays the same notice separately in DGMDY_A2_STAGE.
+    if not include_notice:
+        return draft
+    title, rest = draft.split('\n\n', 1)
+    return title + '\n' + DRAFT_DECLARATION_NOTICE + '\n\n' + rest
+
+
+def preparation_declaration(kaeks, values):
+    """Fill the approved, unaltered unsigned declaration for the author."""
+    kahy = str(values.get('submit_code') or '').strip()
+    if not re.fullmatch(r'[1-9][0-9]*', kahy):
+        raise ValueError('Καταχωρίστε τον ΚΑΗΥ που έχει αποδοθεί στη μερίδα.')
+    if not kaeks or any(not re.fullmatch(r'[0-9]{12}', k) for k in kaeks):
+        raise ValueError('Μη έγκυρα ενεργά ΚΑΕΚ.')
+    for key in ('author','capacity','service','date'):
+        if not str(values.get(key,'')).strip():
+            raise ValueError('Λείπουν στοιχεία συντάκτη ή ημερομηνίας.')
+    date = datetime.strptime(values['date'], '%d-%m-%Y').strftime('%d/%m/%Y')
+    receipt_date = str(values.get('kahy_date') or '').strip()
+    receipt = kahy
+    if receipt_date:
+        receipt += '/' + datetime.strptime(receipt_date.replace('/','-'), '%d-%m-%Y').strftime('%d-%m-%Y')
+    # Never rewrite or paraphrase the approved declaration. Its statements
+    # are the signer's responsibility; preparing a file is not verification.
+    return BODY.format(kaek=', '.join(kaeks), receipt=receipt, author=values['author'],
+        capacity=values['capacity'], tee_line=('ΑΜ ΤΕΕ '+values['tee_number']+'\n') if values.get('tee_number') else '',
+        service=values['service'], signature_date=date)
 
 
 def declaration_text(kaeks, kahy, ahy_number, ahy_date, author, capacity, tee, service, signature_date):
@@ -76,10 +125,9 @@ def evidence_hashes(dxf, signed, ahy, application_report):
              'application_report': application_report.resolve()}
     if len(set(files.values())) != len(files) or signed.stem.casefold()!=dxf.stem.casefold():
         raise ValueError('Απαιτούνται διακριτά τεκμήρια και PDF του ίδιου κωδικού με το ενεργό DXF.')
+    from .letter_evidence import inspect_pdf
     for key in ('signed_pdf','ahy','application_report'):
-        with files[key].open('rb') as stream:
-            if stream.read(5)!=b'%PDF-':
-                raise ValueError('Μη έγκυρο PDF τεκμηρίου: '+files[key].name)
+        inspect_pdf(files[key])
     return {key: {'path':str(path),'sha256':digest(path)} for key,path in files.items()}
 
 

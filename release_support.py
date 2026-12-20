@@ -2,6 +2,23 @@
 from pathlib import Path
 import json, shutil, os, re, tempfile
 SERVICE_KEYS=('service','inspection','department','seat','author','capacity','tee_number','supervisor','supervisor_role','director','director_role','address','phone','email','recipient')
+# Optional central profile fields, backward-compatible with schema-1 presets.
+# The same names are used by the scoped letter form.
+LETTER_SERVICE_LABELS = {
+    'coordination':'Διεύθυνση Συντονισμού (πλήρης τίτλος)',
+    'post_city':'Ταχυδρομικός κώδικας και πόλη υπηρεσίας',
+    'body_service':'Τίτλος υπηρεσίας στο κυρίως κείμενο',
+    'directorate_genitive':'Διεύθυνση υπογράφοντος (γενική, με άρθρο)',
+    'contact':'Πληροφορίες / υπεύθυνος επικοινωνίας',
+    'author_acc':'Ονοματεπώνυμο συντάκτη (αιτιατική, με άρθρο εφόσον επιθυμείτε)',
+    'director_qualification':'Πρόσθετος τίτλος υπογράφοντος',
+    'rec_address':'Ταχυδρομική διεύθυνση παραλήπτη',
+    'rec_post_city':'ΤΚ και πόλη παραλήπτη',
+    'rec_phone':'Τηλέφωνο παραλήπτη',
+    'rec_email':'Email παραλήπτη',
+}
+SERVICE_KEYS += tuple(LETTER_SERVICE_LABELS)
+
 REQUIRED=('service','inspection','seat','author','capacity','ratification')
 
 def compiler_lines(values):
@@ -72,9 +89,9 @@ def update_service_labels(root, values, model):
         if old.startswith('ΥΠΟΥΡΓΕΙΟ ΠΕΡΙΒΑΛΛΟΝΤΟΣ'):
             new=head+'\nΑΓΩΓΗ '+values.get('lawsuit','')+'\nΚΩΔΙΚΗ ΟΝΟΜΑΣΙΑ '+values.get('dossier','')
         elif old.startswith('ΠΡΟΣΑΡΤΑΤΑΙ ΣΤΟ ΜΕ ΑΡ.ΠΡΩΤ'):
-            new=values['service']+'\nΑγωγή: '+values.get('lawsuit','')+'\nΑπόφαση κύρωσης: '+values['ratification']+'\nΘέση: '+values.get('location','')+' | '+values.get('tk','')+' | '+values.get('de','')+'\n'+values['seat']+' '+values.get('date','')+'\nΔεν έχει πιστοποιηθεί η ηλεκτρονική υποβολή.'
+            new=values['service']+'\nΑγωγή: '+values.get('lawsuit','')+'\nΑπόφαση κύρωσης: '+values['ratification']+'\nΘέση: '+values.get('location','')+' | '+values.get('tk','')+' | '+values.get('de','')+('\nΔήμος: '+values.get('municipality','') if values.get('municipality') else '')+'\n'+values['seat']+' '+values.get('date','')
         elif old.startswith(('ΘΕΩΡΗΘΗΚΕ','ΕΛΕΓΧΘΗΚΕ')):
-            new=('Ο ΠΡΟΪΣΤΑΜΕΝΟΣ ΤΜΗΜΑΤΟΣ' if old.startswith('ΕΛΕΓΧΘΗΚΕ') else 'Ο ΔΙΕΥΘΥΝΤΗΣ')+'\n\n'+(values.get('supervisor','')+'\n'+values.get('supervisor_role','') if old.startswith('ΕΛΕΓΧΘΗΚΕ') else values.get('director','')+'\n'+values.get('director_role',''))+'\nΥπογραφή: εκκρεμεί' 
+            new=('Ο ΠΡΟΪΣΤΑΜΕΝΟΣ ΤΜΗΜΑΤΟΣ' if old.startswith('ΕΛΕΓΧΘΗΚΕ') else 'Ο ΔΙΕΥΘΥΝΤΗΣ')+'\n\n'+(values.get('supervisor','')+'\n'+values.get('supervisor_role','') if old.startswith('ΕΛΕΓΧΘΗΚΕ') else values.get('director','')+'\n'+values.get('director_role','')) 
         elif model==1 and old.strip().startswith('Ο ΣΥΝΤΑΚΤΗΣ'):
             new='Ο/Η ΣΥΝΤΑΚΤΗΣ\n'+values['author']+'\n'+values['capacity']
         if new!=old:item.set('labelText',new)

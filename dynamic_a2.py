@@ -99,8 +99,8 @@ def _xml(case, *, emblem=None):
     statement=next(item for item in root.findall('LayoutItem')
                    if item.get('labelText','').startswith('ΔΗΛΩΣΗ ΣΥΝΤΑΚΤΗ'))
     statement.set('id','DGMDY_A2_DECLARATION')
-    from .final_declaration import draft_declaration_text
-    statement.set('labelText',draft_declaration_text(case['kaeks'],case['service_values']))
+    from .final_declaration import preparation_declaration
+    statement.set('labelText',preparation_declaration(case['kaeks'],case['service_values']) if case['service_values'].get('_dgmdy_prepared') else '')
     from copy import deepcopy
     from .release_support import case_identifiers, compiler_lines, update_service_labels
     update_service_labels(root,case["service_values"],2)
@@ -148,6 +148,8 @@ def _xml(case, *, emblem=None):
     # Static scale text cannot be kept when the map is re-focused.
     for e in root.findall('LayoutItem'):
         if e.get('labelText','').startswith('ΚΛΙΜΑΚΑ 1:'):e.set('labelText','ΚΛΙΜΑΚΑ — βλ. γραφική κλίμακα')
+    frame=next(e for e in root.findall('LayoutItem') if e.get('uuid','').startswith('{a5a830c3'))
+    frame.set('id','DGMDY_A2_FRAME')
     from .map_scale import normalize_template_extent
     normalize_template_extent(root)
     doc=QDomDocument('A2-live');ok=doc.setContent(ET.tostring(root,encoding='unicode'))
@@ -164,7 +166,7 @@ def _summary_blocks(parts,balance,claims,mapping):
         for v in sorted(bypart[t],key=lambda v:(int(v['RING_ID']),int(v['ORD']))):rings[v['RING_ID']].append(v['TXT'])
         desc='Μορφή {} - ΔΚΑ/ΔΚΑΜΚ {}:\n'.format(r['MORFH'],r['DKA_DKAMK'])
         desc+=' / '.join(('Δακτύλιος '+k+': ' if len(rings)>1 else '')+'('+', '.join(v)+')' for k,v in rings.items())
-        rows.append((t,r['MORFH'],desc,render.el_num(float(r['EMVADON_TM'])),r['APO_KAEK'],r['DKA_DKAMK'],'ΔΗΜΙΟΥΡΓΙΑ ΝΕΟΥ ΚΑΕΚ '+str(mapping[t])))
+        rows.append((t,r['MORFH'],desc,display_area(r['EMVADON_TM']),r['APO_KAEK'],r['DKA_DKAMK'],'ΔΗΜΙΟΥΡΓΙΑ ΝΕΟΥ ΚΑΕΚ '+str(mapping[t])))
     title='ΠΙΝΑΚΑΣ ΓΙΑ ΤΗ ΔΙΟΡΘΩΣΗ ΓΕΩΤΕΜΑΧΙΩΝ'
     headers=['Τμήμα','Μορφή','Περιγραφή','Εμβαδόν (τ.μ.)','Από ΚΑΕΚ','ΔΚΑ/ΔΚΑΜΚ','Σε ΚΑΕΚ / ΔΚΑΜΚ']
     fallback=[22,22,160,43,55,55,63]
@@ -265,9 +267,9 @@ def _measure_coordinate_block(block):
     cols=[width(t,bold_metrics) for t in labels]
     for r in block['rows']:
         names=(r['TXT'],r['SRC_TXT']) if block.get('show_alias') else (r['TXT'],)
-        values=names+(render.el_num(float(r['X']),block.get('decimals',3)),render.el_num(float(r['Y']),block.get('decimals',3)))
+        values=names+(render.el_num(float(r['X']),block.get('decimals',2)),render.el_num(float(r['Y']),block.get('decimals',2)))
         cols=[max(w,width(v,normal_metrics)) for w,v in zip(cols,values)]
-    footer='Εμβαδόν: '+render.el_num(float(block['rows'][0]['EMVADON_TM']))+' τ.μ.'
+    footer='Εμβαδόν: '+display_area(block['rows'][0]['EMVADON_TM'])+' τ.μ.'
     minimum=max(width(t,bold_metrics) for t in block['lines']+[footer])
     if sum(cols)<minimum:
         # Equal spare space preserves measured cell minima and the full title.
@@ -277,34 +279,62 @@ def _measure_coordinate_block(block):
     return block
 
 def _native_coordinate_table(layout,x,y,w,b,n):
-    # Native layout labels have exact physical dimensions, unlike HTML labels
-    # whose CSS width/height depends on the renderer. Group remains movable.
-    items=[]
-    def cell(txt,xx,yy,ww,hh,bold=False,align=Qt.AlignLeft,shade=False):
-        obj=QgsLayoutItemLabel(layout);obj.setText(str(txt))
-        font=QFont('Arial',8);font.setBold(bold);obj.setFont(font)
-        obj.setMargin(0.7);obj.setHAlign(align);obj.setVAlign(Qt.AlignVCenter)
-        obj.setFrameEnabled(True);obj.setBackgroundEnabled(True)
-        obj.setBackgroundColor(QColor('#eeeeee' if shade else '#ffffff'))
-        layout.addLayoutItem(obj);obj.attemptMove(QgsLayoutPoint(xx,yy));obj.attemptResize(QgsLayoutSize(ww,hh));obj.setZValue(300)
-        items.append(obj)
-    for line in b['lines']:
-        cell(line,x,y,w,LINE,True,Qt.AlignLeft,True);y+=LINE
-    def row(values,header=False):
-        nonlocal y
-        xx=x
-        for j,(v,ww) in enumerate(zip(values,b.get("cols",COLS))):
-            cell(v,xx,y,ww,ROW,header,Qt.AlignCenter if header or j==0 else Qt.AlignRight,header);xx+=ww
-        y+=ROW
-    row(('Ενιαία','Αρχική','X','Y') if b.get('show_alias') else ('Κορυφή','X','Y'),True)
+    """One editable native QGIS manual table and one frame per block.
+
+    Only presentation strings are rounded. The original source rows are
+    never written or modified, including equal displayed coordinates.
+    """
+    from qgis.core import (QgsLayoutItemManualTable,QgsLayoutFrame,QgsTableCell,
+                           QgsTextFormat,QgsLayoutTable)
+    table=QgsLayoutItemManualTable.create(layout)
+    if table is None:raise ValueError('Αδυναμία δημιουργίας εγγενούς πίνακα QGIS.')
+    layout.addMultiFrame(table)
+    margin=.35;grid=.12
+    table.setCellMargin(margin);table.setGridStrokeWidth(grid)
+    table.setShowGrid(True);table.setGridColor(QColor('#333333'))
+    table.setIncludeTableHeader(False);table.setHeaderMode(QgsLayoutTable.NoHeaders)
+    table.setShowEmptyRows(False)
+    regular=QgsTextFormat();regular_font=QFont('Arial',8);regular.setFont(regular_font);regular.setSize(8)
+    bold=QgsTextFormat(regular);bold_font=QFont(regular_font);bold_font.setBold(True);bold.setFont(bold_font)
+    table.setContentTextFormat(regular)
+    cols=b.get('cols',COLS);num_cols=len(cols)
+    def cell(text,header=False,alignment=Qt.AlignLeft,shade=False):
+        result=QgsTableCell(str(text));result.setTextFormat(bold if header else regular)
+        result.setHorizontalAlignment(alignment);result.setVerticalAlignment(Qt.AlignVCenter)
+        if shade:result.setBackgroundColor(QColor('#eeeeee'))
+        return result
+    def full(text,shade=False):
+        first=cell(text,True,Qt.AlignLeft,shade);first.setSpan(1,num_cols)
+        return [first]+[QgsTableCell() for _ in range(num_cols-1)]
+    contents=[full(line,True) for line in b['lines']]
+    contents.append([cell(v,True,Qt.AlignCenter,True) for v in
+                     (('Ενιαία','Αρχική','X','Y') if b.get('show_alias') else ('Κορυφή','X','Y'))])
     for r in b['rows']:
-        nd=b.get('decimals',3)
         names=(r['TXT'],r['SRC_TXT']) if b.get('show_alias') else (r['TXT'],)
-        row(names+(render.el_num(float(r['X']),nd),render.el_num(float(r['Y']),nd)))
-    cell('Εμβαδόν: '+render.el_num(float(b['rows'][0]['EMVADON_TM']))+' τ.μ.',x,y,w,LINE,True)
-    group=layout.groupItems(items)
-    if group is None:raise ValueError('Αποτυχία ομαδοποίησης πίνακα συντεταγμένων')
-    group.setId('DGMDY_COORDINATES_{:03d}'.format(n))
+        values=names+(render.el_num(float(r['X']),2),render.el_num(float(r['Y']),2))
+        contents.append([cell(v,False,Qt.AlignCenter if j<len(names) else Qt.AlignRight) for j,v in enumerate(values)])
+    contents.append(full('Εμβαδόν: '+display_area(b['rows'][0]['EMVADON_TM'])+' τ.μ.'))
+    table.setTableContents(contents)
+    # Column widths are content widths; reserve cell margins and all grid lines.
+    table.setColumnWidths([v-2*margin-grid-grid/num_cols for v in cols])
+    # The existing placement reserves ROW/LINE per row, including margins/grid.
+    table.setRowHeights([3.35]*len(contents))
+    frame=QgsLayoutFrame(layout,table);table.addFrame(frame)
+    frame.setId('DGMDY_COORDINATES_{:03d}'.format(n));frame.setZValue(300)
+    frame.attemptMove(QgsLayoutPoint(x,y));frame.attemptResize(QgsLayoutSize(w,b['height']))
+    table.recalculateTableSize();table.recalculateFrameSizes()
+    if table.frameCount()!=1 or len(table.tableContents())!=len(contents):
+        raise ValueError('Ασυμφωνία πλαισίων/γραμμών πίνακα συντεταγμένων.')
+    if frame.sizeWithUnits().width()>w+.01 or table.totalSize().height()>b['height']+.01:
+        raise ValueError('Ο εγγενής πίνακας απαιτεί περισσότερο χώρο από τον διαθέσιμο.')
+    return table
+
+
+def display_area(value):
+    """Keep non-zero sub-centimetre values visible in printed balances."""
+    value=float(value)
+    if 0<abs(value)<.005:return '≈ 0,00 (−)' if value<0 else '≈ 0,00'
+    return render.el_num(value)
 
 def _allocation_blocks(allocation):
     from math import fsum
@@ -324,7 +354,7 @@ def _allocation_blocks(allocation):
         ('ΙΣΟΖΥΓΙΑ ΚΑΙ ΔΙΑΓΝΩΣΤΙΚΑ (τ.μ.)',
          ['ΚΑΕΚ','Ανεπιβεβαίωτα','Επικαλύψεις','Διαφορά κατανομής','Διεκδικούμενο','Εναπομένον','Διαφορά διεκδίκησης'],diagnostic)]
     for title,headers,data in tables:
-        formatted=[[row[0],*(render.el_num(value) for value in row[1:])] for row in data]
+        formatted=[[row[0],*(display_area(value) for value in row[1:])] for row in data]
         widths=[max(18.,_text_width_mm(header,True),*(_text_width_mm(row[i],row[0]=='ΣΥΝΟΛΟ')
                      for row in formatted)) for i,header in enumerate(headers)]
         html,height=render.summary_html(title,headers,formatted,widths,sum(widths),
@@ -332,7 +362,7 @@ def _allocation_blocks(allocation):
         yield dict(kind='summary',title=title,html=html,height=height,width=sum(widths))
 
 
-def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,allocation=None,*,diagram_code=None,emblem=None):
+def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,allocation=None,*,diagram_code=None,emblem=None,context_styles=None,locator=None):
     case=_case_values(variables,kaeks)
     if case['code'].lower()!=(diagram_code or group.lstrip('_')).lower():
         raise ValueError('Ο κωδικός διαγράμματος δεν συμφωνεί με την έκδοση των ενεργών πηγών: '+group.lstrip('_'))
@@ -365,6 +395,8 @@ def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,al
     map_x,map_y=map(float,template_map.get('position').split(',')[:2])
     main=maps[0];restore_template_map_size(main,map_width,map_height,map_x,map_y);main.setCrs(QgsCoordinateReferenceSystem('EPSG:2100'))
     main.setLayers(active);main.setKeepLayerSet(True)
+    if context_styles:
+        main.setFollowVisibilityPreset(False);main.setKeepLayerStyles(True);main.setLayerStyleOverrides(context_styles)
     ext=QgsRectangle(primary.extent());ext.scale(1.18);main.zoomToExtent(ext);main.refresh()
     for item in layout.items():
         if isinstance(item,QgsLayoutItemLegend):
@@ -377,16 +409,18 @@ def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,al
                 item.adjustBoxSize()
                 add_exclusion_legend(layout,item)
     if eco is not None:
-        from .eco_style import configure_map,add_catalogue
+        from .eco_style import configure_map,append_legend_panel
         settings,counts,style_map=eco
         configure_map(layout,main,active,style_map)
-        # Reserve space on the right of the map BEFORE adaptive table placement.
-        # Existing title/summary/table obstacles are still handled by adaptive_positions.
-        add_catalogue(layout,counts,settings,main.sceneBoundingRect().right()+20.,18.,158.,143.)
+        append_legend_panel(layout,counts,settings)
     from .map_scale import fit_map
     scale=fit_map(layout,main,primary,active,2,eco[0].get("scale_a2",0)) if eco else round(main.scale())
     restore_template_map_size(main,map_width,map_height,map_x,map_y)
     if not main.extent().contains(primary.extent()):raise ValueError('Το πλαίσιο του Υποδείγματος 2 δεν καλύπτει όλα τα ΚΑΕΚ.')
+    if locator is not None:
+        from .location_map import arrange_a2,add_inset
+        arrange_a2(layout,main)
+        add_inset(layout,main,locator,2)
     page=layout.pageCollection().page(0)
     if layout.pageCollection().pageCount()!=1:raise ValueError('Αναμενόταν ένα φύλλο')
     # Use actual template bounds, not the old hard-coded x=1105.
@@ -401,10 +435,15 @@ def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,al
         if w>0 and h>0:obstacles.append((x,y,w,h))
     left=main.sceneBoundingRect().right()-origin.x()+10.
     # Reserve the draft banner in the free upper-right header area.
-    banner=(left,8.,min(440.,base_width-left-12.),8.)
+    banner_x=556.841 if locator is not None else left
+    banner=(banner_x,8.,min(440.,base_width-banner_x-12.),8.)
     if banner[2]<=0:raise ValueError('No room for draft banner')
     obstacles.append(banner)
-    placements,sheet_width=adaptive_positions(blocks,obstacles,base_width,left)
+    if locator is not None:
+        from .compact_tables import reference_a2_positions
+        placements,sheet_width=reference_a2_positions(blocks,obstacles,base_width,left)
+    else:
+        placements,sheet_width=adaptive_positions(blocks,obstacles,base_width,left)
     # Grow only if the full measured table rectangle needs it.
 
     page.setPageSize(QgsLayoutSize(sheet_width,594.))
@@ -417,6 +456,7 @@ def build_layout(project,layers,active,primary,group,kaeks,variables,eco=None,al
             continue
         item=QgsLayoutItemLabel(layout);layout.addLayoutItem(item);item.setId('DGMDY_LIVE_TABLE_{:03d}'.format(n))
         item.setMode(QgsLayoutItemLabel.ModeHtml);item.setText(b['html']);item.attemptMove(QgsLayoutPoint(x,y));item.attemptResize(QgsLayoutSize(w,b['height']));item.setBackgroundEnabled(True);item.setBackgroundColor(QColor('#FFFFFF'));item.setZValue(300)
-    label=QgsLayoutItemLabel(layout);layout.addLayoutItem(label);label.setId('DGMDY_A2_STAGE');label.setText('ΠΡΟΣΧΕΔΙΟ — ΟΧΙ ΓΙΑ ΥΠΟΒΟΛΗ · ΑΠΑΙΤΕΙΤΑΙ ΤΕΛΙΚΟΣ ΕΛΕΓΧΟΣ PDF/DXF');label.attemptMove(QgsLayoutPoint(banner[0],banner[1]));label.attemptResize(QgsLayoutSize(banner[2],banner[3]));label.setZValue(301)
+    from .final_declaration import DRAFT_DECLARATION_NOTICE
+    label=QgsLayoutItemLabel(layout);layout.addLayoutItem(label);label.setId('DGMDY_A2_STAGE');label.setText('' if variables.get('_dgmdy_prepared') else DRAFT_DECLARATION_NOTICE);label.attemptMove(QgsLayoutPoint(banner[0],banner[1]));label.attemptResize(QgsLayoutSize(banner[2],banner[3]));label.setZValue(301)
     layout.setName('DGMDY_YPOD_2'+group+'_DRAFT_'+uuid.uuid4().hex[:6])
     return layout,{'scale':scale,'mapping':mapping,'rows':{k:len(v) for k,v in reconciled.items()},'vertex_audit':audit,'sheet_width':sheet_width,'base_width':base_width,'table_positions_mm':[{'kind':b['kind'],'x':x,'y':y,'width':w,'height':b['height']} for x,y,w,b in placements],'blocks':len(blocks),'coordinate_warnings':coordinate_audit(reconciled),'coordinate_rows_rendered':sum(len(b['rows']) for b in blocks if b['kind']=='coordinates')}

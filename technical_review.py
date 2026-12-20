@@ -6,10 +6,10 @@ from collections import defaultdict
 import re, math, hashlib
 try:
     from .dgmdy_dxf_validator import _read_pairs,_entities,_single,_parse_poly
-    from .official_dxf import layer_records, section, table, records, val
+    from .official_dxf import layer_records, section, table, records, val, path_metadata_indices
 except ImportError:
     from dgmdy_dxf_validator import _read_pairs,_entities,_single,_parse_poly
-    from official_dxf import layer_records, section, table, records, val
+    from official_dxf import layer_records, section, table, records, val, path_metadata_indices
 
 
 def candidate(source, destination, part_geoms, geometry, ratification, expected_kaeks, area_layer, *, kyrosh_only=False, replace_kyrosh=False):
@@ -28,6 +28,11 @@ def candidate(source, destination, part_geoms, geometry, ratification, expected_
         raise ValueError('Μη έγκυρα ζεύγη κωδικών DXF.')
     pairs=[(int(raw_lines[i].strip()),raw_lines[i+1].decode('cp1253').strip())
            for i in range(0,len(raw_lines),2)]
+    # New derivatives of older DXFs must not inherit the two known path fields.
+    # Preserve the source and all original bytes outside these metadata values.
+    for index in path_metadata_indices(pairs):
+        line=raw_lines[2*index+1]
+        raw_lines[2*index+1]=b'\r\n' if line.endswith(b'\r\n') else b'\n'
     if (9,'$ACADVER') not in pairs or (1,'AC1015') not in pairs or (3,'ANSI_1253') not in pairs:raise ValueError('Υποστηρίζεται μόνο ASCII RC20 AC1015 / ANSI_1253.')
     entities=list(_entities(pairs)); by=defaultdict(list)
     for e in entities:by[_single(e,8,'0')].append(e)
@@ -106,7 +111,7 @@ def candidate(source, destination, part_geoms, geometry, ratification, expected_
                          (40,'3'),(1,label),(50,'0'),(41,'1'),(51,'0'),(7,'Standard'),
                          (71,'0'),(72,'0'),(100,'AcDbText'),(73,'0')])
     _,end=section(pairs,'ENTITIES')
-    # Preserve every original byte apart from the updated handle seed value.
+    # Preserve other original bytes apart from the updated handle seed value and cleared metadata.
     newline=b'\r\n' if raw_lines[2*end].endswith(b'\r\n') else b'\n'
     payload=b''.join(f'{k:>3}'.encode('ascii')+newline+v.encode('cp1253')+newline for k,v in addition)
     seed_line=2*seed_index+1

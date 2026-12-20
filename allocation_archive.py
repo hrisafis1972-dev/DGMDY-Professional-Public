@@ -28,7 +28,13 @@ def rc20_table_sources(gpkg, base_dxf):
     return sources,origin
 
 
-def allocation_archive_sources(root, case, code, project):
+def allocation_archive_sources(root, case, code, project, selected_layouts=()):
+    """Collect active allocation evidence; foreign layers are never copied.
+
+    In a multi-case working project only the chosen layouts may establish
+    dependencies. A foreign layer used by a chosen map or legend is still an error.
+    If no layouts were selected, keep the original strict project-wide checks.
+    """
     logs = (Path(root)/'10_app_logs'/'cases'/case).resolve()
     run_pattern = re.compile(r'(d[0-9]{6}(?:_n[0-9]{2}|_)v[0-9]{3})_allocation_[0-9a-f]{32}',re.I)
     latest = logs/(code+'_allocation.json')
@@ -38,7 +44,17 @@ def allocation_archive_sources(root, case, code, project):
         if current['version'].lower() != code.lower():
             raise ValueError('Η τρέχουσα αναφορά ΕΞ δεν συμφωνεί με τον κωδικό αρχειοθέτησης.')
         runs.add(current['auxiliary'])
-    for layout in project.layoutManager().layouts():
+    scoped = bool(selected_layouts)
+    relevant_ids = set()
+    if scoped:
+        from qgis.core import QgsLayoutItemMap, QgsLayoutItemLegend
+        for layout in selected_layouts:
+            for item in layout.items():
+                if isinstance(item, QgsLayoutItemMap):
+                    relevant_ids.update(layer.id() for layer in item.layers() if layer is not None)
+                elif isinstance(item, QgsLayoutItemLegend):
+                    relevant_ids.update(node.layerId() for node in item.model().rootGroup().findLayers())
+    for layout in (selected_layouts if scoped else project.layoutManager().layouts()):
         if layout.customProperty('dgmdy_case','') == case:
             run = layout.customProperty('dgmdy_allocation','')
             if run:
@@ -47,6 +63,8 @@ def allocation_archive_sources(root, case, code, project):
     for layer in project.mapLayers().values():
         path = Path(layer.source().split('|',1)[0])
         if path.name.lower() != 'dgmdy_exairetea.gpkg':
+            continue
+        if scoped and layer.id() not in relevant_ids:
             continue
         path = path.resolve()
         if path.parent.parent != logs:

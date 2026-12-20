@@ -1,5 +1,5 @@
 """Use the supplied original R2000 template without recreating its symbol tables.
-Only model entities, handle seed and optional auxiliary layer are changed.
+Only model entities, handle seed, optional auxiliary layer and two path metadata values are changed.
 No QGIS or third-party dependencies. No coordinate conversions.
 """
 from pathlib import Path
@@ -70,10 +70,26 @@ def compare_template(path,template=TEMPLATE):
         if header(ref)!=header(actual):differences.append(key)
     return differences
 
+def path_metadata_indices(p):
+    """Recognize the two categories of known path metadata in OBJECTS only."""
+    try:a_obj,b_obj=section(p,'OBJECTS')
+    except StopIteration:return []
+    matches=[]
+    for i in range(a_obj,b_obj):
+        k,v=p[i]
+        if (k==303 and v.lstrip().startswith(chr(92)*2)) or (
+                k==1000 and re.match(r'^[A-Za-z]:[\\/]',v.lstrip()) and 'mapcache' in v.lower()):
+            matches.append(i)
+    return matches
+
 def apply_template(source,destination,template=TEMPLATE):
     source=Path(source);destination=Path(destination)
     if source.resolve()==destination.resolve():raise ValueError('Separate destination required')
-    p=read(template); s=read(source); a,b=section(p,'ENTITIES'); x,y=section(s,'ENTITIES')
+    # The original verified template remains unchanged. Clear only the two
+    # known path-bearing OBJECTS values, never model entities or symbol tables.
+    p=read(template)
+    for i in path_metadata_indices(p):p[i]=(p[i][0],'')
+    s=read(source); a,b=section(p,'ENTITIES'); x,y=section(s,'ENTITIES')
     if any(val(r,67,'0')!='1' for r in records(p,a,b)):raise ValueError('Official template model space is not empty')
     original=[r for r in records(s,x,y) if val(r,67,'0')!='1']
     if not original:raise ValueError('Empty source model')

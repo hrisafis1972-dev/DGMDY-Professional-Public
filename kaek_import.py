@@ -33,6 +33,12 @@ def selected_parcels(layer, features):
         if (geometry.isEmpty() or QgsWkbTypes.flatType(geometry.wkbType()) not in POLYGON_TYPES
                 or not geometry.isGeosValid() or geometry.area()<=0):
             raise ValueError(f'Επιλεγμένη εγγραφή {feature.id()}: μη έγκυρη πολυγωνική γεωμετρία.')
+        # One actual exterior ring only; single-part MultiPolygon storage is supported.
+        parts=geometry.asMultiPolygon() if geometry.isMultipart() else [geometry.asPolygon()]
+        if len(parts)!=1:
+            raise ValueError(f'ΚΑΕΚ {value}: πολυμερές γεωτεμάχιο δεν υποστηρίζεται ακόμη στο DXF. Δεν τροποποιήθηκε η πηγή.')
+        if len(parts[0])!=1:
+            raise ValueError(f'ΚΑΕΚ {value}: εσωτερικές οπές δεν υποστηρίζονται ακόμη στο DXF. Δεν τροποποιήθηκε η πηγή.')
         if value in parcels:
             raise ValueError('Διπλότυπο ΚΑΕΚ στην επιλογή: '+value)
         parcels[value]=geometry

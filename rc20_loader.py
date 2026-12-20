@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 _ENGINE = Path(__file__).resolve().parent / 'engine' / 'DGM_SCRIPT_NX_QGIS344_COMPAT_TEST.py'
-_EXPECTED_SHA256 = '2306bd2af36f675f0dfaf0348ae11ceb72092a773453a7e04e58e503734e6c26'
+_EXPECTED_SHA256 = '003cc37e512667772b3579edb7bdff35e66fa813e12e74602ee65d24ab491ea5'
 
 
 class _VerifiedSourceLoader(SourceFileLoader):

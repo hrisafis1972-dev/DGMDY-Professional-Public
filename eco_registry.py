@@ -53,7 +53,14 @@ def inventory(path):
         if name not in BY_NAME:continue
         expected=set(BY_NAME[name][3]);actual=set(types)
         if actual-expected:issues.append(name+': μη προβλεπόμενοι τύποι '+', '.join(sorted(actual-expected)))
-        if expected-actual:issues.append(name+': απουσιάζει '+', '.join(sorted(expected-actual)))
+        missing=expected-actual
+        if name=='AREA_A':
+            if 'TEXT' in actual:
+                issues.append('AREA_A: υπάρχει TEXT — στη συγκεκριμένη συγκριτική δοκιμή 16/12/2026 η παραλλαγή με TEXT απορρίφθηκε· βλ. χωριστό report')
+            elif 'CLOSED' in actual and 'AREA_D' not in grouped:
+                issues.append('AREA_A χωρίς TEXT — απόκλιση από τη γραπτή προδιαγραφή, συμφωνεί με τη μορφή αποδεκτής δοκιμής 16/12/2026· όχι πιστοποίηση')
+                missing=missing-{'TEXT'}
+        if missing:issues.append(name+': απουσιάζει '+', '.join(sorted(missing)))
     for a,b in PAIRS:
         if (a in grouped)!=(b in grouped):issues.append(f'Απαιτείται συσχέτιση {a} ↔ {b}')
     return dict(grouped),issues

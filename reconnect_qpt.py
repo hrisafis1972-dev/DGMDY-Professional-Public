@@ -63,4 +63,6 @@ def reconnect_qpt(path, project):
         if not isinstance(item, QgsLayoutItemMap):
             raise ValueError("Δεν ανακτήθηκε ο αρχικός χάρτης του QPT.")
         item.setLayers([project.mapLayer(layer_id) for layer_id in ordered_ids])
+    from .eco_style import restore_map_legends
+    restore_map_legends(layout)
     return layout

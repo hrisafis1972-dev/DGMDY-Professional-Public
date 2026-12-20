@@ -22,6 +22,8 @@ def bind_a1(root, values, kaeks, *, emblem=None):
     if expected-set(items):raise ValueError('Α1: μη αναγνωρισμένο πρότυπο. Χρησιμοποιήστε το αρχικό QPT.')
     if any(k not in expected for k,e in items.items() if e.get('labelText','')):raise ValueError('Α1: άγνωστο πεδίο κειμένου στο πρότυπο')
     for k in REMOVE:root.remove(items[k])
+    items[IDS['frame']].set('id','DGMDY_A1_FRAME')
+    items[IDS['legend_text']].set('id','DGMDY_A1_LEGEND_TEXT')
     emblem=Path(emblem) if emblem is not None else Path(__file__).parent/'a2_rc20_preview'/'assets'/'Coat_of_Arms_of_Greece_(Ministries).svg'
     emblems=[item for item in root.findall('LayoutItem') if 'Coat_of_Arms' in item.get('file','')]
     if len(emblems)!=1 or not emblem.is_file():raise ValueError('Δεν βρέθηκε το εθνόσημο Α1.')
@@ -38,7 +40,7 @@ def bind_a1(root, values, kaeks, *, emblem=None):
     title='ΔΙΑΓΡΑΜΜΑ ΔΑΣΙΚΟΥ ΧΑΡΤΗ — '+code+'\n'+case_identifiers(kaeks,v('submit_code'),columns=10)
     setlabel('title',title,180,8,640,17,9)
     identifiers=case_identifiers(kaeks,v('submit_code'),columns=3)
-    setlabel('declaration','Στοιχεία υπόθεσης\nΚωδικός: '+code+'\nΑγωγή: '+v('lawsuit')+'\n'+('Νέα αγωγή: '+v('new_lawsuit')+'\n' if v('new_lawsuit') else '')+identifiers+'\nΘέση: '+v('location')+'\nΤ.Κ.: '+v('tk')+' | Δ.Ε.: '+v('de')+'\nΑπόφαση κύρωσης: '+v('ratification')+'\n'+v('seat')+' — '+date+'\nΠΡΟΣΧΕΔΙΟ — ΟΧΙ ΓΙΑ ΥΠΟΒΟΛΗ',10,98,158,126,9)
+    setlabel('declaration','Στοιχεία υπόθεσης\nΚωδικός: '+code+'\nΑγωγή: '+v('lawsuit')+'\n'+('Νέα αγωγή: '+v('new_lawsuit')+'\n' if v('new_lawsuit') else '')+identifiers+'\nΘέση: '+v('location')+'\nΤ.Κ.: '+v('tk')+' | Δ.Ε.: '+v('de')+('\nΔήμος: '+v('municipality') if v('municipality') else '')+'\nΑπόφαση κύρωσης: '+v('ratification')+'\n'+v('seat')+' — '+date+('' if values.get('_dgmdy_prepared') else '\nΠΡΟΣΧΕΔΙΟ — ΟΧΙ ΓΙΑ ΥΠΟΒΟΛΗ'),10,98,158,126,9)
     setlabel('author','Ο ΣΥΝΤΑΞΑΣ\n'+compiler_lines(values),10,334,158,48,10)
     setlabel('head','Ο ΠΡΟΪΣΤΑΜΕΝΟΣ ΤΜΗΜΑΤΟΣ\n'+(v('supervisor')+'\n'+v('supervisor_role') if v('supervisor') else '……………'),10,390,158,55,10)
     setlabel('director','Ο ΔΙΕΥΘΥΝΤΗΣ\n'+(v('director')+'\n'+v('director_role') if v('director') else '……………'),10,455,158,55,10)
@@ -46,3 +48,54 @@ def bind_a1(root, values, kaeks, *, emblem=None):
     from .map_scale import normalize_template_extent
     normalize_template_extent(root)
     return {k:items[IDS[k]].get('labelText','') for k in ('header','title','declaration','author','head','director','scale')}
+
+
+def add_allocation_table(layout, allocation):
+    """Place the live forest-form table inside an extended A1 frame."""
+    from .dynamic_a2 import _allocation_blocks
+    from qgis.core import QgsLayoutItemLabel, QgsLayoutPoint, QgsLayoutSize, QgsLayoutItem, QgsLayoutItemPage, QgsLayoutItemMap
+    from qgis.PyQt.QtGui import QColor
+    block = next(iter(_allocation_blocks(allocation)))
+    pages = layout.pageCollection()
+    if pages.pageCount() != 1:
+        raise ValueError('Α1: αναμενόταν ένα φύλλο.')
+    page = pages.page(0)
+    width, height = page.pageSize().width(), page.pageSize().height()
+    frame = layout.itemById('DGMDY_A1_FRAME')
+    if not isinstance(frame, QgsLayoutItemLabel) or not frame.frameEnabled():
+        raise ValueError('Α1: δεν αναγνωρίστηκε το εξωτερικό πλαίσιο.')
+    # Reuse available space to the right of the protected map and existing
+    # legend/notes. Only extend the sheet when no safe rectangle fits.
+    from .compact_tables import adaptive_positions
+    maps=[i for i in layout.items() if isinstance(i,QgsLayoutItemMap)]
+    if not maps:raise ValueError('Α1: λείπει κύριος χάρτης.')
+    origin=page.scenePos()
+    left=max(i.sceneBoundingRect().right()-origin.x() for i in maps)+10.
+    obstacles=[]
+    for item in layout.items():
+        if isinstance(item,QgsLayoutItem) and not isinstance(item,QgsLayoutItemPage) and item is not frame and item.isVisible():
+            rect=item.sceneBoundingRect()
+            if rect.width()>0 and rect.height()>0:
+                obstacles.append((rect.x()-origin.x(),rect.y()-origin.y(),rect.width(),rect.height()))
+    placements,new_width=adaptive_positions([block],obstacles,width,left)
+    x,y,w,_=placements[0]
+    extra=new_width-width
+    if extra>1e-7:
+        old_size=frame.sizeWithUnits()
+        page.setPageSize(QgsLayoutSize(new_width,height))
+        frame.attemptResize(QgsLayoutSize(old_size.width()+extra,old_size.height()))
+    label = QgsLayoutItemLabel(layout)
+    layout.addLayoutItem(label)
+    label.setId('DGMDY_A1_ALLOCATION')
+    label.setMode(QgsLayoutItemLabel.ModeHtml)
+    label.setText(block['html'])
+    label.attemptMove(QgsLayoutPoint(x,y))
+    label.attemptResize(QgsLayoutSize(block['width'],block['height']))
+    label.setBackgroundEnabled(True)
+    label.setBackgroundColor(QColor('#ffffff'))
+    label.setZValue(300)
+    if not frame.sceneBoundingRect().contains(label.sceneBoundingRect()):
+        raise ValueError('Α1: ο πίνακας βρίσκεται εκτός εξωτερικού πλαισίου.')
+    if not page.sceneBoundingRect().contains(label.sceneBoundingRect()):
+        raise ValueError('Α1: ο πίνακας βρίσκεται εκτός φύλλου.')
+    return label

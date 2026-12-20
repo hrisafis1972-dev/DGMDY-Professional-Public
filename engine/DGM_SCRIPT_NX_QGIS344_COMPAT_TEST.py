@@ -897,18 +897,40 @@ def make_polygon_layer_like(src_layer, name, extra_fields=None):
     return vl
 
 
+def _require_supported_pst_geometry(geom, kaek):
+    """No silent loss of holes or multiple polygon parts in PST_KAEK."""
+    if geom is None or geom.isNull() or geom.isEmpty() or not geom.isGeosValid():
+        raise ValueError(f"ΚΑΕΚ {kaek}: μη έγκυρη γεωμετρία.")
+    if QgsWkbTypes.flatType(geom.wkbType()) not in (QgsWkbTypes.Polygon,QgsWkbTypes.MultiPolygon):
+        raise ValueError(f"ΚΑΕΚ {kaek}: απαιτείται πολυγωνική γεωμετρία.")
+    parts = geom.asMultiPolygon() if geom.isMultipart() else [geom.asPolygon()]
+    if len(parts) != 1:
+        raise ValueError(f"ΚΑΕΚ {kaek}: πολυμερές γεωτεμάχιο δεν υποστηρίζεται ακόμη στο DXF.")
+    if len(parts[0]) != 1:
+        raise ValueError(f"ΚΑΕΚ {kaek}: εσωτερικές οπές δεν υποστηρίζονται ακόμη στο DXF.")
+
+
 def make_work_selected_layer(work_layer, work_feats, name="WORK_SELECTED"):
     geom_str = QgsWkbTypes.displayString(work_layer.wkbType())
     vl = QgsVectorLayer(f"{geom_str}?crs={work_layer.crs().authid()}", name, "memory")
     pr = vl.dataProvider()
-    pr.addAttributes(work_layer.fields())
+    original_fields = work_layer.fields()
+    identity = next((name for name in ("KAEK", "kaek", "ΚΑΕΚ") if name in original_fields.names()), None)
+    if identity is None:
+        raise ValueError("Απαιτείται πεδίο KAEK, kaek ή ΚΑΕΚ.")
+    fields = [QgsField(fld) for fld in original_fields]
+    # Normalize only the temporary RC20 copy, never the source layer/provider.
+    fields[original_fields.indexFromName(identity)].setName("KAEK")
+    if not pr.addAttributes(fields):
+        raise ValueError("Αποτυχία δημιουργίας αντιγράφου πεδίων WORK_SELECTED.")
     vl.updateFields()
 
     out_feats = []
     for work_feat in work_feats:
+        _require_supported_pst_geometry(work_feat.geometry(), work_feat[identity])
         nf = QgsFeature(vl.fields())
         nf.setGeometry(work_feat.geometry())
-        nf.setAttributes([work_feat[fld.name()] for fld in work_layer.fields()])
+        nf.setAttributes([work_feat[fld.name()] for fld in original_fields])
         out_feats.append(nf)
 
     pr.addFeatures(out_feats)
@@ -4794,13 +4816,15 @@ def _dxf_ring_area(pts):
 
 
 def _dxf_stable_geometry_area(geom):
-    """FIX51: ασφαλές για QGIS 3.26.2, χωρίς διάσπαση/αναδρομή γεωμετρίας."""
-    if geom is None or geom.isEmpty():
+    """Only a successful empty geometry means zero; measurement errors stop export."""
+    if geom is None or geom.isNull() or geom.lastError():
+        raise ValueError("Αποτυχία γεωμετρικής πράξης DXF — δεν πιστοποιείται μηδενικό εμβαδόν.")
+    if geom.isEmpty():
         return 0.0
-    try:
-        return float(geom.area())
-    except Exception:
-        return 0.0
+    area = float(geom.area())
+    if not math.isfinite(area) or area < 0 or geom.lastError():
+        raise ValueError("Μη έγκυρο εμβαδόν γεωμετρικής πράξης DXF.")
+    return area
 
 
 def _dxf_clean_consecutive_vertices(pts, tolerance):
@@ -5101,8 +5125,9 @@ def _dxf_check_pairwise_overlaps(geoms, stage):
 
     Τα GEOS/QGIS 3.26 μπορούν να επιστρέψουν κατάλοιπα λίγων δεκάκις
     χιλιοστών του m² ακόμη και μεταξύ γεωμετριών που προέκυψαν με difference().
-    Η AREA_EPS είναι η μοναδική ανοχή εμβαδού: έως αυτήν καταγράφεται
-    αριθμητικό κατάλοιπο, πάνω από αυτήν η εξαγωγή διακόπτεται.
+    Η DGM_DXF_TOPOLOGY_AREA_TOLERANCE ισχύει ανά ζεύγος και συνολικά.
+    Για πολλαπλές επικαλύψεις: άθροισμα εμβαδών μείον εμβαδόν ένωσης
+    (πολλαπλή κάλυψη n φορές μετρά n-1), όπως στον ανεξάρτητο ελεγκτή.
     """
     max_overlap = 0.0
     total_overlap = 0.0
@@ -5124,11 +5149,19 @@ def _dxf_check_pairwise_overlaps(geoms, stage):
                     f"τεμαχίων {i + 1}/{j + 1}: {overlap_area:.9f} m² "
                     f"(limit={DGM_DXF_TOPOLOGY_AREA_TOLERANCE:.12f} m²)"
                 )
-            if overlap_area > DGM_DXF_TOPOLOGY_AREA_TOLERANCE:
+            if overlap_area > 0.0:
                 numerical_pairs += 1
                 total_overlap += overlap_area
                 max_overlap = max(max_overlap, overlap_area)
 
+    if numerical_pairs > 1:
+        # Pairwise counts diagnose individual overlaps; the aggregate must not
+        # count a triple-covered area three times. Same metric as DXF validator.
+        union = QgsGeometry.unaryUnion(geoms)
+        union_area = _dxf_stable_geometry_area(union)
+        if union_area <= 0.0:
+            raise ValueError(f"{stage}: αποτυχία υπολογισμού ένωσης για τον έλεγχο επικαλύψεων.")
+        total_overlap = max(max_overlap, sum(_dxf_stable_geometry_area(g) for g in geoms) - union_area)
     if total_overlap > DGM_DXF_TOPOLOGY_AREA_TOLERANCE:
         raise Exception(
             f"{stage}: η συνολική εσωτερική επικάλυψη DGM_PROP_FINAL "
@@ -5969,6 +6002,9 @@ def _write_polygon_layer_to_dxf(
     if not layer or not layer.isValid():
         return 0
 
+    if dxf_layer_name == "PST_KAEK":
+        for feature in layer.getFeatures():
+            _require_supported_pst_geometry(feature.geometry(), _get_feature_kaek(feature))
     count = 0
     for f in layer.getFeatures():
         geom = f.geometry()
@@ -6168,6 +6204,8 @@ def export_dxf_manual(dxf_path, parts_layer, work_one_layer, forest_final_layer,
         "AUX_AREA_LABELS",
     ]
 
+    for feature in work_one_layer.getFeatures():
+        _require_supported_pst_geometry(feature.geometry(), _get_feature_kaek(feature))
     if dxf_path.exists():
         try:
             dxf_path.unlink()
@@ -6189,6 +6227,8 @@ def export_dxf_manual(dxf_path, parts_layer, work_one_layer, forest_final_layer,
             return str(f["KAEK"])
         if "kaek" in names and f["kaek"] not in (None, ""):
             return str(f["kaek"])
+        if "ΚΑΕΚ" in names and f["ΚΑΕΚ"] not in (None, ""):
+            return str(f["ΚΑΕΚ"])
         return ""
 
     def label_area(f):
@@ -6353,6 +6393,8 @@ try:
         raise Exception(f"❌ Δεν υπάρχει πεδίο {DASIKOS_CAT_FIELD} στον δασικό χάρτη.")
 
     work_feats = get_work_features(work)
+    for feature in work_feats:
+        _require_supported_pst_geometry(feature.geometry(), _get_feature_kaek(feature))
     kaek_list = [_get_feature_kaek(f) for f in work_feats]
     kaek_group = _build_kaek_group_name(kaek_list)
     case_meta = _prompt_layout_case_metadata()
@@ -6369,7 +6411,7 @@ try:
 
     work_dir = ensure_dir(WORK_BASE / f"KAEK_{kaek_group}")
     deliv_dir = ensure_dir(DELIV_BASE / f"KAEK_{kaek_group}")
-    base_name = _next_submission_base_name(kaek_list, work_dir, deliv_dir)
+    base_name = _next_submission_base_name(kaek_list, WORK_BASE, DELIV_BASE)
     version_dir = deliv_dir / base_name
     version_dir.mkdir(exist_ok=False)
     # Reservation marker makes even incomplete runs consume their version.

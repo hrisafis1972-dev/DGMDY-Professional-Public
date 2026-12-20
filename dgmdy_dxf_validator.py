@@ -93,9 +93,12 @@ def run_validation(dxf_path, expected_kaek=None, source_kaek_geometries=None,
     """
     dxf_path=Path(dxf_path)
     checks=[]
+    from hashlib import sha256
+    checked_hash=None
     def record(key,status,detail):
         checks.append({'code':key,'status':status,'detail':detail})
     try:
+        checked_hash=sha256(dxf_path.read_bytes()).hexdigest()
         pairs=_read_pairs(dxf_path)
         entities=list(_entities(pairs))
         record('DXF_READ','PASS',f'Αναγνώστηκαν {len(entities)} οντότητες ASCII DXF.')
@@ -168,16 +171,29 @@ def run_validation(dxf_path, expected_kaek=None, source_kaek_geometries=None,
         record('AREA_A_D','WARN','Χρησιμοποιείται AREA_A. Επιβεβαίωσε αν η μεταβολή απαιτεί AREA_A ή AREA_D.')
     elif 'AREA_D' in polygons:
         record('AREA_A_D','WARN','Χρησιμοποιείται AREA_D. Επιβεβαίωσε αν η μεταβολή απαιτεί AREA_A ή AREA_D.')
-    for area_layer in AREA_OPTIONS:
-        if polygons[area_layer] and not texts[area_layer]:
-            record('AREA_TEXT_'+area_layer,'FAIL',area_layer+' περιέχει πολύγωνα αλλά κανένα TEXT. Οι δημοσιευμένες προδιαγραφές αναφέρουν TEXT· η προηγούμενη πρακτική της πλατφόρμας χρειάζεται επαλήθευση.')
-    # Written specification and portal behavior are distinct; auxiliary labels do not cure written nonconformity.
+    # AREA_A: comparative portal checks on 16/12/2026, following the earlier
+    # rejection on 29/11/2026, distinguished from the written Table A rule.
+    # This is a conservative local preflight policy, not official certification.
+    if polygons['AREA_A'] and not texts['AREA_A']:
+        record('AREA_TEXT_AREA_A','WARN',
+               'AREA_A χωρίς TEXT: απόκλιση από τη γραπτή απαίτηση TEXT του Πίνακα Α. '
+               'Ωστόσο, η συγκριτική επίσημη δοκιμή 16/12/2026 αποδέχθηκε αυτή τη μορφή. '
+               'Απαιτείται έλεγχος του παρόντος αρχείου.')
+    if polygons['AREA_D'] and not texts['AREA_D']:
+        record('AREA_TEXT_AREA_D','FAIL',
+               'AREA_D περιέχει πολύγωνα αλλά κανένα TEXT. Η συμπεριφορά της πλατφόρμας για AREA_D δεν έχει επαληθευτεί.')
     if texts['AREA_A']:
-        record('PORTAL_AREA_TEXT','WARN','Παρατηρημένη απόρριψη TEXT στο AREA_A στις 29/11/2026. Το παρόν αρχείο χρειάζεται χωριστό επίσημο έλεγχο.')
-    elif texts['AREA_D']:
-        record('PORTAL_AREA_TEXT','NOT_VERIFIED','Η συμπεριφορά της πλατφόρμας για TEXT στο AREA_D δεν έχει επαληθευτεί.')
+        record('PORTAL_AREA_TEXT','FAIL',
+               'Εσωτερική παρεμπόδιση: TEXT στο AREA_A. Η επίσημη δοκιμή 16/12/2026 '
+               'απέρριψε αρχείο για αυτόν τον λόγο (όπως και στις 29/11/2026). '
+               'Η κρίση για το παρόν αρχείο ανήκει αποκλειστικά στον επίσημο ελεγκτή.')
+    elif polygons['AREA_A'] and not polygons['AREA_D'] and not texts['AREA_D']:
+        record('PORTAL_AREA_TEXT','PASS',
+               'Η απουσία TEXT στο AREA_A συμφωνεί με τη μορφή της αποδεκτής δοκιμής 16/12/2026. '
+               'Δεν πιστοποιείται η αποδοχή του παρόντος DXF.')
     else:
-        record('PORTAL_AREA_TEXT','NOT_VERIFIED','Δεν υπάρχουν TEXT στα AREA. Η ιστορική αποδοχή αφορά μόνο το αρχείο που ελέγχθηκε.')
+        record('PORTAL_AREA_TEXT','NOT_VERIFIED',
+               'Η συμπεριφορά της πλατφόρμας για AREA_D ή μικτή περίπτωση δεν έχει επαληθευτεί.')
     record('OFFICIAL_RESULT','NOT_VERIFIED','Δεν έχει συσχετιστεί επίσημο αποδεικτικό με το SHA-256 του παρόντος DXF.')
     if grouped.get('AUX_AREA_LABELS'):
         aux=texts['AUX_AREA_LABELS']; area_count=sum(len(polygons[k]) for k in AREA_OPTIONS)
@@ -189,7 +205,13 @@ def run_validation(dxf_path, expected_kaek=None, source_kaek_geometries=None,
     else:record('PST_TEXT','PASS',f'{len(texts["PST_KAEK"])} κείμενα PST_KAEK.')
     for layer in ('DBOUND_FOR','PST_KAEK','AREA_A','AREA_D'):
         if polygons[layer]:
-            record('PAIR_COUNT_'+layer,'PASS' if len(texts[layer])==len(polygons[layer]) else 'FAIL',f'{len(polygons[layer])} πολύγωνα / {len(texts[layer])} TEXT (έλεγχος πλήθους).')
+            detail=f'{len(polygons[layer])} πολύγωνα / {len(texts[layer])} TEXT (έλεγχος πλήθους).'
+            if layer=='AREA_A' and not texts[layer]:
+                record('PAIR_COUNT_'+layer,'WARN',detail+
+                       ' Η γραπτή αντιστοιχία 1:1 δεν πληρούται· '
+                       'δεν αποτελεί FAIL στην εσωτερική πολιτική για AREA_A χωρίς TEXT μετά τη δοκιμή 16/12/2026.')
+            else:
+                record('PAIR_COUNT_'+layer,'PASS' if len(texts[layer])==len(polygons[layer]) else 'FAIL',detail)
     for layer in REQUIRED:
         if layer in grouped:
             good=bool(texts[layer]) if layer=='KORYFES' else bool(polygons[layer])
@@ -315,7 +337,14 @@ def run_validation(dxf_path, expected_kaek=None, source_kaek_geometries=None,
     details={'entity_counts':counters,'total_entities':len(entities),
              'polyline_count':sum(len(v) for v in polygons.values()),
              'text_count':sum(len(v) for v in texts.values())}
-    return _report(dxf_path,checks,details)
+    try:
+        if checked_hash!=sha256(dxf_path.read_bytes()).hexdigest():
+            record('DXF_IDENTITY','FAIL','Το DXF άλλαξε κατά τον έλεγχο.')
+            checked_hash=None
+    except OSError:
+        record('DXF_IDENTITY','FAIL','Το DXF δεν είναι πλέον αναγνώσιμο.')
+        checked_hash=None
+    return {**_report(dxf_path,checks,details),'dxf_sha256':checked_hash}
 
 
 def _report(path,checks,details):

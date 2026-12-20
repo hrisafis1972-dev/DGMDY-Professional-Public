@@ -58,3 +58,39 @@ def activate(root, case, base, destination, result):
     if destination != base:
         atomic_json(destination.parent / (destination.stem + '_VERSION.json'), record)
     atomic_json(root / '10_app_logs' / 'cases' / case / 'ACTIVE_DXF.json', record)
+
+
+def verify_draft_rebind(root, case, base, active, values, recorded, kaeks):
+    """Allow only verified siblings of one RC20 source, with no submission evidence."""
+    from .eco_registry import find_case_dxf
+    from .dgmdy_dxf_validator import _entities, _read_pairs, _single
+    if (values.get('case') != case or values.get('state') != 'draft'
+            or str(values.get('submit_code','')).strip()
+            or str(values.get('dossier','')).strip().casefold() != recorded.casefold()):
+        raise ValueError('Δεν επιτρέπεται αυτόματος συγχρονισμός. Ελέγξτε τα στοιχεία, το στάδιο και τον ΚΑΗΥ της υπόθεσης.')
+    saved = [k for k in re.split(r'[,;\s]+',str(values.get('kaek','')).strip()) if k]
+    if not saved or len(set(saved)) != len(saved) or set(saved) != set(kaeks):
+        raise ValueError('Τα αποθηκευμένα ΚΑΕΚ δεν συμφωνούν με την ενεργή υπόθεση.')
+    if resolve(root,case,base).resolve() != active.resolve():
+        raise ValueError('Η ενεργή έκδοση δεν επαληθεύτηκε.')
+    if recorded.casefold() == base.stem.casefold():
+        prior = base
+    else:
+        if not re.fullmatch(re.escape(base.stem[:-3])+r'\d{3}',recorded,re.I):
+            raise ValueError('Ο προηγούμενος κωδικός δεν ανήκει στην ίδια γεωμετρική πηγή.')
+        prior = find_case_dxf(root,recorded)
+        if prior is None:
+            raise ValueError('Δεν βρέθηκε μοναδικό προηγούμενο DXF.')
+        record = json.loads((prior.parent/(prior.stem+'_VERSION.json')).read_text(encoding='utf8'))
+        if (record.get('case') != case or record.get('base_code') != base.stem
+                or record.get('version') != prior.stem
+                or (root/record.get('path','')).resolve() != prior.resolve()
+                or record.get('base_sha256') != digest(base)
+                or record.get('sha256') != digest(prior)
+                or record.get('official_acceptance') is not None):
+            raise ValueError('Η ταυτότητα του προηγούμενου DXF δεν επαληθεύτηκε.')
+    for path in {base,active,prior}:
+        actual = {_single(e,1,'') for e in _entities(_read_pairs(path))
+                  if e['type']=='TEXT' and _single(e,8)=='PST_KAEK'}
+        if actual != set(kaeks):
+            raise ValueError('Τα ΚΑΕΚ του DXF '+path.stem+' δεν συμφωνούν.')

@@ -1,7 +1,7 @@
 """Pure layout planning and non-destructive coordinate diagnostics."""
 from collections import defaultdict
 from decimal import Decimal
-WIDTH=68.; ROW=4.4; LINE=4.5; GAP=6.; TOP=18.; BOTTOM=575.
+WIDTH=68.; ROW=4.4; LINE=4.5; GAP=6.; TABLE_CLEARANCE=8.; TOP=18.; BOTTOM=575.
 COLS=(16.,25.,27.)
 def coordinate_blocks(category,key,rows,headers):
     geom_id,geom_label,_=key
@@ -23,7 +23,7 @@ def coordinate_blocks(category,key,rows,headers):
             canonical=all('REG_ID' in r for r in chunk)
             show_alias=canonical and category=='ΑΡΧΙΚΟ ΚΑΕΚ'
             cols=(16.,16.,27.,29.) if show_alias else (16.,27.,29.) if canonical else COLS
-            yield dict(kind='coordinates',title=str(key),lines=title,rows=chunk,width=sum(cols),cols=cols,show_alias=show_alias,decimals=3,height=(len(title)+1)*LINE+(len(chunk)+1)*ROW,ring=ring)
+            yield dict(kind='coordinates',title=str(key),lines=title,rows=chunk,width=sum(cols),cols=cols,show_alias=show_alias,decimals=2,height=(len(title)+1)*LINE+(len(chunk)+1)*ROW,ring=ring)
 
 def coordinate_audit(raw):
     issues=[]
@@ -71,7 +71,7 @@ def _greedy_positions(blocks, obstacles, base_width, left, right_margin=12., *, 
     for block in blocks:
         w=float(block.get('width',440. if block['kind']=='summary' else WIDTH));h=float(block['height'])
         if not (isfinite(w) and isfinite(h) and w>0 and 0<h<=BOTTOM-TOP+eps):raise ValueError('Invalid table dimensions')
-        gap=15.
+        gap=TABLE_CLEARANCE
         xs={left,*(a+c+gap for a,b,c,d in occupied if a+c+gap>=left),extent+gap}
         ys={TOP,*(b+d+gap for a,b,c,d in occupied if b+d+gap>=TOP)}
         if extra_edges:
@@ -90,7 +90,7 @@ def _greedy_positions(blocks, obstacles, base_width, left, right_margin=12., *, 
             if best is not None and x+w+right_margin>best[0][0]+eps:break
             for y in ys:
                 if y+h>BOTTOM+eps:break
-                if previous is not None and abs(x-px)<=eps and y<py+ph+gap-eps:continue
+                if previous is not None and x<px+pw+gap-eps and y<py+ph+gap-eps:continue
                 if clear(x,y,w,h,gap):
                     score=(max(extent,x+w+right_margin),x,y)
                     if best is None or score<best[0]:best=(score,x,y)
@@ -106,7 +106,7 @@ def adaptive_positions(blocks, obstacles, base_width, left, right_margin=12.):
     """Place summaries before using bounded lookahead for coordinate tables.
 
     Compare complete plans with the greedy placement and preserve ordered
-    columns and 15 mm clearance.
+    columns and 8 mm clearance.
     """
     baseline, baseline_width = _greedy_positions(blocks, obstacles, base_width, left, right_margin)
     if baseline_width>base_width+1e-7:
@@ -126,7 +126,7 @@ def adaptive_positions(blocks, obstacles, base_width, left, right_margin=12.):
     configs = ((64,8),(512,128)) if expanded_search else ((64,8),)
     original_limit=baseline_width
     for state_limit,column_limit in configs:
-        search_boxes=fixed if state_limit==64 else [r for r in fixed if r[0]+r[2]+15.>left]
+        search_boxes=fixed if state_limit==64 else [r for r in fixed if r[0]+r[2]+TABLE_CLEARANCE>left]
         candidate = _ordered_plan(coords,search_boxes,left,right_margin,initial_width,original_limit,state_limit,column_limit)
         if candidate is None:
             continue
@@ -143,7 +143,7 @@ def adaptive_positions(blocks, obstacles, base_width, left, right_margin=12.):
 
 def _ordered_plan(coords, fixed, left, right_margin, initial_width, width_limit,
                   state_limit, column_limit):
-    gap=15.; eps=1e-7
+    gap=TABLE_CLEARANCE; eps=1e-7
     # State: width, ordered rectangles. Fixed obstacles never move.
     states=[(initial_width, ())]
     for block in coords:
@@ -159,7 +159,7 @@ def _ordered_plan(coords, fixed, left, right_margin, initial_width, width_limit,
                 if x < max(left,px)-eps or x+w+right_margin > width_limit+eps:continue
                 for y in ys:
                     if y+h>BOTTOM+eps:break
-                    if placed and abs(x-px)<=eps and y<py+ph+gap-eps:continue
+                    if placed and x<px+pw+gap-eps and y<py+ph+gap-eps:continue
                     if any(not (x+w+gap<=a+eps or a+c+gap<=x+eps or y+h+gap<=b+eps or b+d+gap<=y+eps) for a,b,c,d in occupied):continue
                     plan=placed+((x,y,w,h),)
                     extent2=max(extent,x+w+right_margin)
@@ -183,3 +183,79 @@ def _ordered_plan(coords, fixed, left, right_margin, initial_width, width_limit,
     def columns(rectangles):
         return len({round(r[0],3) for r in rectangles})
     return min(states,key=lambda s:(s[0],columns(s[1]),sum(r[0] for r in s[1]),sum(r[1] for r in s[1])))
+
+
+def reference_a2_positions(blocks, obstacles, base_width, left):
+    """Compact table groups in the order and columns of the approved A2 QPT.
+
+    Correction above balance; forest allocation and diagnostics to the right
+    of balance; coordinate tables in consecutive columns to their right.
+    Block dimensions remain those measured from live data, never old QPT HTML.
+    """
+    from math import isfinite
+    gap=4.
+    occupied=[tuple(map(float,r)) for r in obstacles]
+    result=[];previous={};extent=float(base_width)
+    summaries=[b for b in blocks if b['kind']!='coordinates']
+    coordinates=[b for b in blocks if b['kind']=='coordinates']
+
+    def group(b):
+        title=str(b.get('title',''))
+        if title.startswith('ΠΙΝΑΚΑΣ ΓΙΑ ΤΗ ΔΙΟΡΘΩΣΗ'):return 'correction'
+        if title.startswith('ΠΙΝΑΚΑΣ ΓΕΩΜΕΤΡΙΚΩΝ ΜΕΤΑΒΟΛΩΝ'):return 'balance'
+        if title.startswith('ΚΑΤΑΝΟΜΗ ΔΑΣΙΚΩΝ ΜΟΡΦΩΝ'):return 'allocation'
+        if title.startswith('ΙΣΟΖΥΓΙΑ ΚΑΙ ΔΙΑΓΝΩΣΤΙΚΑ'):return 'diagnostic'
+        return 'other'
+
+    def clear(x,y,w,h):
+        return (x>=left-1e-7 and y>=TOP-1e-7 and y+h<=BOTTOM+1e-7 and
+                all(x+w+gap<=a+1e-7 or a+c+gap<=x+1e-7 or
+                    y+h+gap<=b+1e-7 or b+d+gap<=y+1e-7
+                    for a,b,c,d in occupied))
+
+    def preferred(kind):
+        if kind in previous:
+            x,y,w,h=previous[kind]
+            return x,y+h+gap
+        first=previous.get('correction')
+        bal=previous.get('balance')
+        alloc=previous.get('allocation')
+        if kind=='correction':
+            return left+14.59,TOP+2.
+        if kind=='balance':
+            return left,first[1]+first[3]+gap if first else TOP+2.
+        if kind=='allocation' and bal:
+            return bal[0]+bal[2]+gap,bal[1]
+        if kind=='diagnostic' and alloc:
+            return alloc[0],alloc[1]+alloc[3]+gap
+        if kind=='diagnostic' and bal:
+            return bal[0]+bal[2]+gap,bal[1]
+        return left,TOP+2.
+
+    for block in summaries:
+        w,h=float(block['width']),float(block['height'])
+        if not (isfinite(w) and isfinite(h) and w>0 and 0<h<=BOTTOM-TOP+1e-7):
+            raise ValueError('Μη έγκυρες διαστάσεις συγκεντρωτικού πίνακα.')
+        kind=group(block);px,py=preferred(kind)
+        if clear(px,py,w,h):
+            x,y=px,py
+        else:
+            # Compact fallback when a different case needs larger tables.
+            xs=sorted({left,px,*(a+c+gap for a,b,c,d in occupied if a+c+gap>=left),
+                       *(a-w-gap for a,b,c,d in occupied if a-w-gap>=left)})
+            ys=sorted({TOP,py,*(b+d+gap for a,b,c,d in occupied if b+d+gap>=TOP),
+                       *(b-h-gap for a,b,c,d in occupied if b-h-gap>=TOP)})
+            candidates=[(max(extent,x+w+12.),abs(x-px)+abs(y-py),x,y)
+                        for x in xs for y in ys if clear(x,y,w,h)]
+            if not candidates:raise ValueError('Αδυναμία ασφαλούς τοποθέτησης πίνακα Α2.')
+            _,_,x,y=min(candidates)
+        rect=(x,y,w,h);occupied.append(rect);previous[kind]=rect
+        result.append((x,y,w,block));extent=max(extent,x+w+12.)
+    # Start coordinates just after the rightmost occupied content, including
+    # the protected declaration. Do not scatter summaries in coordinate columns.
+    right=max([left]+[a+c for a,b,c,d in occupied if a+c>left and b+d>TOP])
+    if coordinates:
+        coord_start=right+TABLE_CLEARANCE
+        tail,extent=adaptive_positions(coordinates,occupied,extent,coord_start)
+        result.extend(tail)
+    return result,extent
