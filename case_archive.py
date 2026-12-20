@@ -477,9 +477,12 @@ def archive_case(root,case,code,sources,render,metadata=None,submitted=False,*,c
         archived_sources={Path(source).resolve():mapping[name].resolve()
                           for name,source in sources.items() if name.lower().endswith('.gpkg') and name in mapping}
         # Names from the generated QPTs match the temporarily canonicalized QGZ names.
+        from .xml_input import validate_xml_stream
         selected_names=[]
         for no in available_layouts:
             with (stage/(code+'_YPOD_'+str(no)+'.qpt')).open('rb') as stream:
+                validate_xml_stream(stream, MAX_ARCHIVE_XML_BYTES)
+                stream.seek(0)
                 _,layout_root=next(ET.iterparse(stream,events=('start',)))
                 if layout_root.tag=='Layout' and layout_root.get('name'):
                     selected_names.append(layout_root.get('name'))

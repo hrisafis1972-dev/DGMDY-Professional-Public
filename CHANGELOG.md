@@ -1,3 +1,9 @@
+## 0.11.64 - 2026-12-20
+
+- Use fixed SQL queries for supported KAEK fields.
+- Validate staged QPT XML before parsing; existing archive stream validation retained.
+- No geometry or layout changes.
+
 ## 0.11.63 — 2026-12-20
 
 - Correct cumulative overlap; use multiplicity minus union as in independent validator, retain tolerances.
