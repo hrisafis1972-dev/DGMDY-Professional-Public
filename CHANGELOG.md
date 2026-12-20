@@ -1,3 +1,40 @@
+## 0.11.63 — 2026-12-20
+
+- Correct cumulative overlap; use multiplicity minus union as in independent validator, retain tolerances.
+- Reject holes and actual multi-part source parcels before DXF generation; single-part MultiPolygon storage supported.
+- Canonical KAEK field in temporary working copy only.
+- Bind internal DXF report to file SHA-256 and prevent completion on FAIL or stale/missing check.
+- Preserve all layouts, declaration, ODT and previous files.
+
+## 0.11.62 — 2026-12-20
+
+- Full KAEK-group identity for new central archives; verify existing manifests before reusing a historic group.
+- Reject ambiguous/invalid case codes without normalization; atomic wizard state and no false completion on save failure.
+- Require manifest identities, mandatory deliverables, roles and hashes; validate active version and complete KAEK group on completion.
+- Fail closed on null/error/non-finite DXF geometry measurements; existing tolerances unchanged. Allocate official versions across the whole local export tree.
+- Do not redistribute original Table A DXF; import verified original locally. Clear two path metadata values only in generated DXFs and derivatives.
+- Retain 0.11.61 templates, declaration, ODT, maps and original records; updated manual.
+
+# 0.11.61 — 19/12/2026
+- Διόρθωση Βήματος 07: επιλεγμένες χαρτοσυνθέσεις και τα σχετικά ΕΞ της ενεργής υπόθεσης. Άσχετα βοηθητικά ΕΞ δεν αντιγράφονται· ξένα ΕΞ που χρησιμοποιούνται από επιλεγμένο χάρτη ή υπόμνημα συνεχίζουν να εμποδίζουν την αρχειοθέτηση.
+- Το αρχειοθετημένο αντίγραφο QGZ διατηρεί τις επιλεγμένες χαρτοσυνθέσεις, χωρίς άσχετα ΕΞ. Το έργο εργασίας, παλαιές χαρτοσυνθέσεις και πηγαία αρχεία παραμένουν ανέπαφα. Οι λοιπές εξωτερικές εξαρτήσεις συνεχίζουν να αναφέρονται στο manifest.
+- Συνθετική δοκιμή με δύο υποθέσεις, πραγματικά GeoPackage / QGIS Layouts, απόρριψη ξένων εξαρτήσεων χάρτη και υπομνήματος και επανάνοιγμα QGZ: PASS. Εκκρεμεί επανέλεγχος Βήματος 07 σε Windows/QGIS 3.44.
+- Ιστορικές δοκιμές regression_b06_b07 και regression_task07cd: ίδια αστοχία προσδοκιών κειμένου προσχεδίου και απόστασης διαγράμμισης αντίστοιχα τόσο στην 0.11.60 όσο και στην 0.11.61· δεν τροποποιήθηκαν.
+- Αμετάβλητα: RC20, DXF, γεωμετρίες, υπολογισμοί, πρότυπα, δήλωση συντάκτη και διαβιβαστικό. Ενημέρωση εγχειριδίου 0.11.61.
+
+# 0.11.60 — 19/12/2026
+Πακέτο εγκατάστασης και υποψήφια προς δημοσίευση έκδοση της ροής TASK08, όχι πιστοποίηση ή ήδη δημοσιευμένη έκδοση.
+- Ροή προετοιμασίας ολοκληρωμένων Υποδειγμάτων 1 και 2, DXF και ODT με ΚΑΗΥ, χωρίς απαίτηση ΑΗΥ ή τελικής υποβολής.
+- Αυθεντική διατύπωση δήλωσης συντάκτη και υπηρεσιακού διαβιβαστικού· δυναμική ενημέρωση των στοιχείων υπόθεσης.
+- Απλοποιημένο Βήμα 06, προαιρετικές τεχνικές ενέργειες και ρυθμίσεις, κοινός συμβολισμός 12 κατηγοριών, χάρτες εντοπισμού, δυναμικοί πίνακες και συγκεντρωτική αρχειοθέτηση.
+- Βάση: DGMDY_TASK08_ORIGINAL_TEXTS_TEST.zip. Μόνη αλλαγή στον Python κώδικα: αριθμός έκδοσης. Πυρήνας RC20, έλεγχοι DXF, δεδομένα, γεωμετρίες, υπολογισμοί και πρότυπα διατηρούνται.
+- Έλεγχοι αυθεντικού κειμένου ODT: PASS. Απαιτείται έλεγχος του παραγόμενου εγγράφου στον Writer πριν από χρήση. Η σήμανση experimental διατηρείται.
+
+- Νέο εικονογραφημένο ελληνικό εγχειρίδιο 0.11.60 (18 σελίδες) με στιγμιότυπα των επτά βημάτων από τον πραγματικό κώδικα σε απομονωμένη συνεδρία, επικαιροποιημένο README και γρήγορη εκκίνηση.
+- Δοκιμές σε QGIS 3.40.6: PASS για την προετοιμασία Α1/Α2 με ΚΑΗΥ, εξαγωγή PDF/αρχειοθέτηση, ανανέωση υπομνήματος, αμετάβλητο ODT και επτά βήματα/45 ενέργειες. Δεν αποτελεί επαλήθευση παραγωγής RC20 σε QGIS 3.44.
+
+## Ιστορικό προηγούμενων εκδόσεων
+
 # 0.11.41 TEST — 09/12/2026
 Τοπική υποψήφια έκδοση, όχι εγκεκριμένη ούτε πιστοποιημένη για υποβολή.
 Βάση: τοπικό πακέτο 0.11.40, SHA256 9a46a7e51de990bd013480a9d4e9080d1cf461f245d559f530f105a103d813c1. Τα τρία σχετικά αρχεία συμφωνούν με το δημόσιο αποθετήριο 0.11.40 και ο οδηγός διέφερε μόνο στον τίτλο έκδοσης.
